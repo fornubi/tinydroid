@@ -8,6 +8,9 @@
   <img src="https://img.shields.io/badge/Android-11%20(API%2030)-2747FF" alt="Android 11, API 30">
 </p>
 
+> [!WARNING]
+> Tinydroid is not affiliated with any token, coin or crypto community. If anyone uses the name Tinydroid for one, it is not us. That includes the token on Solana.
+
 **The same app on the same Android™ 11: 2,962 MB of RAM in Android Studio's emulator, 6 MB in Tinydroid.**
 
 Tinydroid runs Android apps without running a phone. There is no emulated computer, no kernel to boot and nothing to switch on in the BIOS. Start it, drag an APK into the window, and use the app.
@@ -93,6 +96,6 @@ Tinydroid is free for personal and other noncommercial use, under the [PolyForm 
 
 **Business use needs a paid license.** Write to [fadla@biome.id](mailto:fadla@biome.id).
 
-Versions up to 0.11.1 came out under the Apache License 2.0 and stay under it. Android's system files and some libraries belong to others and have their own licenses, listed in [NOTICE](NOTICE).
+Android's system files and some libraries belong to others and have their own licenses, listed in [NOTICE](NOTICE).
 
 Android is a trademark of Google LLC. Tinydroid is an independent project and has no connection with Google.
