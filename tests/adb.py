@@ -157,6 +157,25 @@ class Page:
             if k & 15 == 2: seen = b[:2] != b'\0\0'
             if k & 15 != 1 and k & 128 and seen: self.say('ok'); return time.time() - a
         return t
+    def shows(self, x, y, want, t=8):
+        """Does somebody at the page see this colour there within so many seconds?"""
+        end, m = time.time() + t, b''
+        while (left := end - time.time()) > 0 and select.select([self.s], [], [], left)[0]:
+            k, n = self.get(2); b = self.get(n if n < 126 else int.from_bytes(self.get(2 if n == 126 else 8), 'big'))
+            if k & 15 not in (0, 2): continue
+            m += b
+            if not k & 128: continue
+            b, m = m, b''
+            if b[:2] == b'\0\0': continue
+            # where the piece lies, then its rows as runs: a number and one colour, or with the highest bit a number and that many colours
+            self.say('ok'); _, _, l, u, w, h = struct.unpack('<6H', b[:12]); d = memoryview(b[12:]).cast('I'); i = 0
+            for r in range(u, u + h):
+                q = l
+                while q < l + w:
+                    n = d[i] & 0xffff if d[i] >> 31 else d[i]
+                    if r == y and q <= x < q + n and d[i + 1 + (x - q if d[i] >> 31 else 0)].to_bytes(4, 'little')[:3] == bytes(want): return True
+                    i += 1 + (n if d[i] >> 31 else 1); q += n
+        return False
 def quiet(d):
     """A device at rest sleeps, and nobody has to wait until something else would have moved: not whoever sends a command, after which nothing more comes, and no finger on the page"""
     with d.away():
@@ -208,7 +227,7 @@ def scripts(d):
 def scripted(d):
     def run(apk, s): r = subprocess.run([*d.args[:3], '--data', d.dir + '/script', '--no-adb', apk, '--script', s], capture_output=True, text=True, timeout=60); return r.returncode, r.stdout + r.stderr
     c, s = run(APK['dev'], 'until Main 9000; wait 300; tap 200 200; wait 300; key 4; wait 200; mem'); d.ok('a script taps', c == 0 and 'Dev: pressed 1' in s, s[-900:])
-    for x in ('tap 200 200', 'press 200 200 10', 'release 1 1', 'swipe 1 1 2 2 100', 'key 4', 'text a', 'hold 4 10', 'open 200 200', 'jari 1 1 1 2 2 1 1', 'jelajah 3 1', 'views'):
+    for x in ('tap 200 200', 'press 200 200 10', 'release 1 1', 'swipe 1 1 2 2 100', 'key 4', 'text a', 'hold 4 10', 'open 200 200', 'finger 1 1 1 2 2 1 1', 'roam 3 1', 'views'):
         c, s = run(APK['rel'], f'until Main 9000; wait 100; {x}; say still there; mem'); w = x.split()[0]; d.ok(f'released: script, {w}', c == 1 and re.search(f'^error: {w}: {NOT}', s, re.M) and 'mem :' not in s and 'pressed' not in s, s[-900:])
 
 def instrument(d):
@@ -310,14 +329,18 @@ def pictures(d):
     """Windows that nobody may take a picture of are black, and what lies above them is not"""
     M, G, B = (255, 0, 255), (0, 255, 0), (0, 0, 0)
     d.open(DEV, cls='id.tinydroid.dev.Main\\$Secret'); time.sleep(.5); w, h, at = d.picture(); d.eq('screencap: a secret window', [at(x, y) for x, y in ((360, 640), (100, 1200), (700, 400))], [B] * 3)
+    why = lambda: d.out('logcat -d -v raw -s screencap'); d.like('logcat says why it is black', r'Main\$Secret.* forbids pictures', why())
     d.sh('screencap -p /sdcard/s.png; screencap /sdcard/s.raw'); b = d.raw('exec-out', 'cat /sdcard/s.raw').stdout; d.ok('screencap to a file, too', len(b) == 16 + w * h * 4 and bytes(M) not in b[16 + w * 4 * 400:][:w * 4 * 200], len(b))
     d.sh('input keyevent BACK'); d.ok('it is not secret any more', d.until(lambda: d.picture()[2](360, 640) == M, 5), d.picture()[2](360, 640))
+    d.out('logcat -c'); d.picture(); d.eq('and nothing is said about it', why(), '')
     d.open(DEV, '--ez dialog true', cls='id.tinydroid.dev.Main\\$Secret'); d.ok('a dialog above it', d.until(lambda: (lambda at: at(360, 640) == G and at(100, 1200) == B)(d.picture()[2]), 5), [d.picture()[2](*p) for p in ((360, 640), (100, 1200))])
     f = f'{d.dir}/s.png'
     with d.away(): r = subprocess.run([*d.args[:3], '--data', d.dir + '/script', '--no-adb', APK['dev'], '--app', APK['rel'], '--open', '/data/app/base.apk intent:#Intent;component=id.tinydroid.dev/.Main%24Secret;end', '--script', f'wait 1500; shot {f}'], capture_output=True, text=True, timeout=60)
     import zlib; b = open(f, 'rb').read() if os.path.exists(f) else b''; i, z = 8, b''
     while i < len(b): n = int.from_bytes(b[i:i + 4], 'big'); z += b[i + 8:i + 8 + n] if b[i + 4:i + 8] == b'IDAT' else b''; i += 12 + n
-    z = zlib.decompress(z) if z else b''; n = len(z) // h if z else 0; d.ok('the script command shot, too', z and z[n * 600 + 1:n * 601] == b'\0\0\0\xff' * w, (r.returncode, r.stdout[-400:], r.stderr[-400:]))
+    z = zlib.decompress(z) if z else b''; n = len(z) // h if z else 0; d.ok('the script command shot, too', z and z[n * 600 + 1:n * 601] == b'\0\0\0\xff' * w, (r.returncode, r.stdout[-400:], r.stderr[-400:])); d.like('it says why, too', r'Main\$Secret.* forbids pictures', r.stdout)
+    with d.away():
+        d.go('--serve', str(d.port + 1)); d.open(DEV, cls='id.tinydroid.dev.Main\\$Secret'); p = Page(d.port + 1); d.ok('whoever sits at the page sees the secret window', p.shows(360, 640, M)); d.eq('while it is black for screencap', d.picture()[2](360, 640), B); p.s.close(); d.p.terminate(); d.p.wait()
 
 def network(d):
     """Where the computer is for an app, `adb reverse` and `adb forward`"""
@@ -383,6 +406,33 @@ def network(d):
     # when adb goes, so do its listeners
     d.a('reverse', 'tcp:8081', f'tcp:{W}'); d.a('disconnect', d.name, dev=False); d.until(lambda: 'connected to' in d.a('connect', d.name, dev=False)[1]); d.eq('reverse: gone with the connection', d.a('reverse', '--list'), (0, ''))
 
+def streams(d):
+    """`adb logcat` that was there before the app goes on in the process of the app, and what Flutter does with that"""
+    @contextlib.contextmanager
+    def reads(name, *a):
+        """This command and what it has said so far"""
+        f = f'{d.dir}/{name}'
+        with open(f, 'wb') as o: p = subprocess.Popen([d.adb, '-s', d.name, *a], env=d.env, stdin=subprocess.DEVNULL, stdout=o, stderr=o)
+        try: yield p, lambda: open(f, encoding='utf-8', errors='replace').read().replace('\r\n', '\n')
+        finally: p.kill(); p.wait()
+    def sees(what, r, rx, many=1): d.ok(what, d.until(lambda: len(re.findall(rx, r[1](), re.M)) == many) and r[0].poll() is None, f'exit code {r[0].poll()}\n{r[1]()[-1200:]}')
+    d.out(f'am force-stop {DEV}'); d.front(HOME); d.out('logcat -c; log -t Dev old')
+    with reads('plain', 'logcat', '-s', 'Dev:V') as plain, reads('flutter', 'shell', '-x', 'logcat', '-v', 'time', '-T', "'01-01 00:00:00.000'") as flutter, reads('tail', 'logcat', '-v', 'raw', '-T', '1', '-s', 'Dev') as tail, reads('some', 'logcat', '-v', 'raw', '-m', '4', '-s', 'Dev') as some, reads('grep', 'shell', 'logcat -v raw -s Dev | cat') as piped:
+        for r, n in ((plain, 'logcat'), (flutter, 'as Flutter'), (tail, '-T 1'), (some, '-m 4'), (piped, 'with a pipe')): sees(f'{n}: what was there before', r, r'\bold$')
+        d.out('log -t Dev before'); d.open(DEV, '--es do serve')
+        for r, n in ((plain, 'logcat'), (flutter, 'as Flutter'), (tail, '-T 1')): sees(f'{n}: goes on in the next app', r, rf'\bopen {DEV}$'); sees(f'{n}: nothing is missing or there twice', r, r'\b(old|before)$', 2)
+        d.ok('-m 4: ends when it has had enough, over both processes', d.until(lambda: some[0].poll() == 0) and re.fullmatch(rf'old\nbefore\nopen {DEV}\nserves \d+\n', some[1]()), some[1]())
+        # (a filter in the device has no place in the next process: that one says so by its end)
+        d.ok('with a pipe: it ends', d.until(lambda: piped[0].poll() is not None), piped[1]())
+        # a port that the app names in its log, forwarded and used
+        if d.ok('the port is in the log', d.until(lambda: re.search(r'serves (\d+)$', flutter[1](), re.M)), flutter[1]()[-600:]):
+            N = re.search(r'serves (\d+)$', flutter[1](), re.M)[1]; c, P = d.a('forward', 'tcp:0', f'tcp:{N}'); d.ok('it can be forwarded', c == 0 and P.isdigit(), P)
+            with socket.create_connection(('127.0.0.1', int(P)), 10) as s: s.settimeout(10); s.sendall(b'hello'); d.eq('and answers', s.recv(5, socket.MSG_WAITALL), b'hello')
+            d.a('forward', '--remove', f'tcp:{P}')
+        d.out(f'am force-stop {DEV}'); d.front(HOME); d.open(DEV)
+        for r, n in ((plain, 'logcat'), (flutter, 'as Flutter')): sees(f'{n}: home and into an app again', r, rf'\bopen {DEV}$', 2)
+        d.eq('the log begins once', plain[1]().count('beginning of main'), 1)
+
 def tools(d):
     """What Android Studio, Gradle, Flutter and React Native send, word for word, and what they look for in the answers"""
     A = f'{DEV}/id.tinydroid.dev.Main'
@@ -418,17 +468,17 @@ def tools(d):
     # React Native
     d.eq('run-android', (d.a('reverse', 'tcp:8081', 'tcp:8081')[0], d.a('reverse', '--remove-all')[0]), (0, 0)); d.says('the menu for developers', 0, r'\A\Z', 'shell', 'input keyevent 82'); d.says('reload', 0, r'\A\Z', 'shell', 'input text "RR"')
     # an app in parts: a base, and later one that is added
-    r = subprocess.run(['bash', f'{HERE}/tests/bagian/build.sh', f'{d.dir}/parts'], capture_output=True, text=True); S = f'{d.dir}/parts/'; d.says('install-multiple', 0, '^Success$', 'install-multiple', *(S + x for x in ('base.apk', 'config.arm64_v8a.apk', 'config.in.apk'))); d.says('one more part', 0, '^Success$', 'install-multiple', '-p', 'id.tinydroid.bagian', S + 'fitur.apk'); d.eq('all of them are there', len(d.out('pm path id.tinydroid.bagian').split('\n')), 4)
-    d.says('uninstall', 0, r'\ASuccess\Z', 'uninstall', 'id.tinydroid.bagian'); d.says('uninstall again', 1, '^Failure \\[DELETE_FAILED_INTERNAL_ERROR\\]$', 'uninstall', 'id.tinydroid.bagian')
+    r = subprocess.run(['bash', f'{HERE}/tests/split/build.sh', f'{d.dir}/parts'], capture_output=True, text=True); S = f'{d.dir}/parts/'; d.says('install-multiple', 0, '^Success$', 'install-multiple', *(S + x for x in ('base.apk', 'config.arm64_v8a.apk', 'config.in.apk'))); d.says('one more part', 0, '^Success$', 'install-multiple', '-p', 'id.tinydroid.split', S + 'feature.apk'); d.eq('all of them are there', len(d.out('pm path id.tinydroid.split').split('\n')), 4)
+    d.says('uninstall', 0, r'\ASuccess\Z', 'uninstall', 'id.tinydroid.split'); d.says('uninstall again', 1, '^Failure \\[DELETE_FAILED_INTERNAL_ERROR\\]$', 'uninstall', 'id.tinydroid.split')
 
-PARTS = (quiet, hands, scripts, instrument, shell, installer, pictures, network, tools)
+PARTS = (quiet, hands, scripts, instrument, shell, installer, pictures, network, streams, tools)
 def other_dev():
     """The app under its own name, signed with another key"""
-    o = f'{HERE}/target/dev2.apk'; b = os.environ.get('ALAT') or os.path.expanduser('~/tinydroid-alat')
+    o = f'{HERE}/target/dev2.apk'; b = os.environ.get('TOOLS') or os.path.expanduser('~/tinydroid-tools')
     subprocess.run(['java', '-jar', f'{b}/android-15/lib/apksigner.jar', 'sign', '--ks', f'{HERE}/target/other.keystore', '--ks-pass', 'pass:android', '--out', o, APK['dev']], capture_output=True, check=True); return o
 if __name__ == '__main__':
     if sys.argv[1] == 'halves': halves(int(sys.argv[2])); sys.exit()
-    APK = build(); d = Device(os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), int(os.environ.get('PORT', 6300)), os.environ.get('ADB') or shutil.which('adb') or os.path.expanduser('~/tinydroid-alat/platform-tools/adb'))
+    APK = build(); d = Device(os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), int(os.environ.get('PORT', 6300)), os.environ.get('ADB') or shutil.which('adb') or os.path.expanduser('~/tinydroid-tools/platform-tools/adb'))
     try:
         for n in ('dev', 'rel', 'other'): d.says(f'install {n}', 0, '^Success$', 'install', '-r', APK[n])
         for f in PARTS:

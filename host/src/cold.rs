@@ -30,10 +30,10 @@ use crate::os::page;
 use tinydroid_core::pack::{heap, done, pack, press, sum, unpack, unpack_many, Seqs, Work, MANY, PAGE, SLACK};
 use std::sync::atomic::*;
 
-const RANGE: usize = 1 << 18; // pages for each of the two heaps, for the guest's mappings, for its big blocks (ghost.rs), for the heap that it has reserved a place for itself, and for its other blocks (a64/blok.rs)
+const RANGE: usize = 1 << 18; // pages for each of the two heaps, for the guest's mappings, for its big blocks (ghost.rs), for the heap that it has reserved a place for itself, and for its other blocks (a64/blocks.rs)
 const RANGES: usize = 6;
 /// Where blocks of the app are: what is between them need not be kept
-const BLOK: usize = 5;
+const BLOCKS: usize = 5;
 // what a page is, in the low two bits
 const OPEN: u8 = 0;
 const LOCKED: u8 = 1;
@@ -324,7 +324,7 @@ impl Cold {
         match *s & 3 {
             OPEN => {
                 // what is mapped fills its pages itself. Nobody else knows about blocks of the app
-                if page::LAZY && i >= GUEST && i / RANGE != BLOK { return false; }
+                if page::LAZY && i >= GUEST && i / RANGE != BLOCKS { return false; }
                 // never used so far, or given back: Windows wants to be asked for every page
                 let mut n = 1;
                 while n < 16 && (i + n) % 16 != 0 && *s.add(n) & (MINE | 3) == f & MINE | OPEN { n += 1; }
@@ -567,7 +567,7 @@ impl Cold {
     /// There is no picture any more in these pages
     fn lose(&mut self, i: usize, n: usize) { for f in self.frames.iter_mut() { if f.i < i + n && f.i + f.n > i { *f = Default::default(); } } }
     /// How far the places of the guest are in use by now
-    fn theirs(&mut self) { self.n[2] = page::guest().1.min(RANGE); self.n[3] = page::ghosts().1.min(RANGE); let (a, n) = page::cage(); self.lo[4] = a; self.n[4] = n.min(RANGE); self.n[BLOK] = page::bloks().1.min(RANGE); }
+    fn theirs(&mut self) { self.n[2] = page::guest().1.min(RANGE); self.n[3] = page::ghosts().1.min(RANGE); let (a, n) = page::cage(); self.lo[4] = a; self.n[4] = n.min(RANGE); self.n[BLOCKS] = page::block_pages().1.min(RANGE); }
     fn all(&self) -> usize { self.n.iter().sum() }
     /// The hands count the pages of all of them, one after the other.
     fn place(&self, mut h: usize) -> (usize, usize) { let mut k = 0; while k < RANGES - 1 && h >= self.n[k] { h -= self.n[k]; k += 1; } (k * RANGE + h, self.n[k] - h) }
@@ -613,7 +613,7 @@ impl Cold {
                 let buf = self.buf;
                 let mut same = 0;
                 if page::peek(self.addr(i + k), buf) {
-                    if i / RANGE == BLOK { tinydroid_core::a64::blok::holes(self.addr(i + k), buf); }
+                    if i / RANGE == BLOCKS { tinydroid_core::a64::blocks::holes(self.addr(i + k), buf); }
                     if std::slice::from_raw_parts(buf as *const u64, PAGE / 8).iter().all(|v| *v == 0) && *s & FILE == 0 { *s = *s & FLAGS | EMPTY; gone = true; self.count.empty += 1; }
                     // photos do not get smaller, and they do not change: who was tried before is known by the sum of its contents
                     else if { same = sum(buf); same == *self.at.add(i + k) } {}
@@ -813,7 +813,7 @@ unsafe fn portion(buf: *mut u8, out: *mut u8) -> bool {
         if !matches!(is[k], Is::Locked) { continue; }
         // somebody has come back for it: that is seen without the lock, too
         if st.add(i + k).read_volatile() & 3 != LOCKED || !page::copy(a + k * PAGE, buf) { is[k] = Is::Not; continue; }
-        if i / RANGE == BLOK { tinydroid_core::a64::blok::holes(a + k * PAGE, buf); }
+        if i / RANGE == BLOCKS { tinydroid_core::a64::blocks::holes(a + k * PAGE, buf); }
         is[k] = if was[k].0 & FILE == 0 && std::slice::from_raw_parts(buf as *const u64, PAGE / 8).iter().all(|v| *v == 0) { Is::Zero }
             else { let s = sum(buf); if s == was[k].1 { Is::Hard(s) } else { small(i + k, buf, out.add(k * SLOT), MOST).map_or(Is::Hard(s), Is::Small) } };
     }
@@ -933,7 +933,7 @@ pub fn start(java: usize) {
         if let Some(s) = std::env::var("TINYDROID_JAVA").ok().and_then(|s| s.parse().ok()) { JAVA.store(s, Ordering::Relaxed); }
         if c.is_null() || [st, at, buf, store, chunks, four, seqs, work].contains(&0) { return; }
         c.write(Cold {
-            lo: [lo, java, page::guest().0, page::ghosts().0, 0, page::bloks().0], n: [0; RANGES], st: st as *mut u8, at: at as *mut u32, first: 0, second: 0, walked: 0, seen: (0, 0, 0), slow: 1, warm: 3 * HEAT, swept: 0, pain: 0, since: 0, last: 0, buf: buf as *mut u8, inc: (buf + PAGE * 3) as *mut u8,
+            lo: [lo, java, page::guest().0, page::ghosts().0, 0, page::block_pages().0], n: [0; RANGES], st: st as *mut u8, at: at as *mut u32, first: 0, second: 0, walked: 0, seen: (0, 0, 0), slow: 1, warm: 3 * HEAT, swept: 0, pain: 0, since: 0, last: 0, buf: buf as *mut u8, inc: (buf + PAGE * 3) as *mut u8,
             store: Store { mem: store as *mut u8, chunks: chunks as *mut Chunk, top: 0, spare: NONE, open: [NONE; 4], bytes: 0, held: 0, dead: 0, busy: [u32::MAX; MANY], group: (u32::MAX, 0), four: four as *mut u8, seqs: seqs as *mut Seqs }, count: Count::default(), odd: (0, 0, 0), redo: usize::MAX, third: 0, old: false, wait: 0, born: std::time::Instant::now(), work: work as *mut u8, out: [0; OUT], lent: 0, tail: 0, mark: 0, here: [0; RANGES], was: [0; RANGES], eager: [(0, 0, 0); 16], woke: [0; WOKE], wokes: 0, learn: 0, wakes: 0, due: [0; WOKE], dues: (0, 0), due_at: 0, frames: [Frame::default(); FRAMES], owe: 0, hand: (0, 0), toil: 0, busy: 0,
         });
         C = c;
@@ -947,7 +947,7 @@ pub fn start(java: usize) {
         tinydroid_core::gfx::paint::need_by(need, read);
         tinydroid_core::gfx::paint::done_by(soon);
         // blocks that the app has already
-        let (a, n) = page::bloks();
+        let (a, n) = page::block_pages();
         if n > 0 { guest(a, n * PAGE, 3, false, true); }
     }
 }
@@ -1170,7 +1170,7 @@ pub fn spare(p: usize, n: usize) {
     if e <= a || !on() || STILL.load(Ordering::Relaxed) { return; }
     runs(a, e, |a, n| { page::blank(a, n); true });
 }
-/// Open pages, or pages that were packed, on which there is no block of the app any more (blok.rs)
+/// Open pages, or pages that were packed, on which there is no block of the app any more (blocks.rs)
 pub fn vacate(a: usize, n: usize) { if on() { runs(a, a + n, |a, n| { page::blank(a, n); true }); } else { page::blank(a, n); } }
 /// A big block was just handed out, and what was in there does not matter: whoever fills it need not ask for one page after the other. `zero`: it
 /// is to be zeros, which are not written; so what nobody writes to takes no memory. False if there is not enough of it.
@@ -1622,7 +1622,7 @@ pub fn parts() -> String {
     if t > 0 { o.push_str(&format!(", {} pages a second opened again ({:.1}% of the time), {}x slower", k * 1000 / t, w as f64 / t as f64 / 1e4, c.slow)); }
     o
 }
-/// The same, counted at this moment and page by page, which takes milliseconds: for the script command `isi`. MiB of each place: used within the last rounds,
+/// The same, counted at this moment and page by page, which takes milliseconds: for the script command `contents`. MiB of each place: used within the last rounds,
 /// used before that, lent, locked, packed, given back as zeros. `kinds`: what sort of region each 64 KiB of the Java heap are, and the names of those
 #[cfg(feature = "trace")]
 pub fn exact(kinds: &[u8], names: &[&str]) -> String {
@@ -1633,7 +1633,7 @@ pub fn exact(kinds: &[u8], names: &[&str]) -> String {
     let mut o = String::new();
     let mut sum = 0;
     let mut sorts = vec![[0usize; 2]; names.len()];
-    for (r, name) in ["program", "java", "guest", "big", "cage", "blok"].iter().enumerate() {
+    for (r, name) in ["program", "java", "guest", "big", "cage", "blocks"].iter().enumerate() {
         let mut n = [0usize; 6];
         let mut i = 0;
         // how much of the store is for these
@@ -1668,7 +1668,7 @@ pub fn dump(folder: &str) {
     if !on() { return; }
     let _ = std::fs::create_dir_all(folder);
     let c = unsafe { &mut *C };
-    for (r, name) in ["program", "java", "guest", "big", "cage", "blok"].iter().enumerate() {
+    for (r, name) in ["program", "java", "guest", "big", "cage", "blocks"].iter().enumerate() {
         let (mut b, mut at): (Vec<u8>, Vec<u8>) = (vec![], vec![]);
         let mut one = vec![0u8; PAGE + SLACK];
         for i in 0..c.n[r] {
@@ -1778,7 +1778,7 @@ pub fn dropped(a: usize, n: usize) {
 }
 
 // ---- what the guest has mapped ----
-fn pages(a: usize, n: usize) -> impl Iterator<Item = usize> { let l = unsafe { (*C).lo }; let at = |k: usize| if l[k] != 0 && a >= l[k] && a - l[k] < RANGE * PAGE { Some((k * RANGE, (a - l[k]) / PAGE)) } else { None }; let (s, i, m) = match at(2).or(at(3)).or(at(4)).or(at(BLOK)) { Some((s, i)) => (s, i, n.div_ceil(PAGE).min(RANGE - i)), None => (0, 0, 0) }; s + i..s + i + m }
+fn pages(a: usize, n: usize) -> impl Iterator<Item = usize> { let l = unsafe { (*C).lo }; let at = |k: usize| if l[k] != 0 && a >= l[k] && a - l[k] < RANGE * PAGE { Some((k * RANGE, (a - l[k]) / PAGE)) } else { None }; let (s, i, m) = match at(2).or(at(3)).or(at(4)).or(at(BLOCKS)) { Some((s, i)) => (s, i, n.div_ceil(PAGE).min(RANGE - i)), None => (0, 0, 0) }; s + i..s + i + m }
 pub fn on() -> bool { ON.load(Ordering::Relaxed) }
 /// The guest may use its pages like this from now on. `file`: a page that is dropped comes back from a
 /// file. `look`: its contents are its own, so they can be packed.

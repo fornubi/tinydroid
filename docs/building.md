@@ -9,7 +9,7 @@ Tinydroid is developed on Linux, x86-64 (Ubuntu 24.04 and Debian 13). On Windows
 
     git clone https://github.com/zhinea/tinydroid
     cd tinydroid
-    tools/dev/siapkan.sh                        # Google's build tools and the system image
+    tools/dev/setup.sh                        # Google's build tools and the system image
     tools/dev/java.sh                           # the system services and the home screen, in Java
     cargo build --profile quick -p tinydroid    # the program
     target/quick/tinydroid --serve 8080 --net
@@ -18,14 +18,14 @@ Then open http://localhost:8080. [usage.md](usage.md) says how to go on from the
 
 A stable Rust from the last months is fine; 1.97 and 1.99 are known to work. A computer with 8 GB of RAM and 5 GB of free disk is enough.
 
-`siapkan.sh` fetches 570 MB from Google, needs 1.4 GB while it works and leaves 0.4 GB. It asks you to accept the licence of the Android SDK first; with `-y` you say that you have. What it leaves:
+`setup.sh` fetches 570 MB from Google, needs 1.4 GB while it works and leaves 0.4 GB. It asks you to accept the licence of the Android SDK first; with `-y` you say that you have. What it leaves:
 
 | Path | |
 |---|---|
-| `~/tinydroid-alat/android-15` | build tools: `aapt2`, `d8`, `apksigner` |
-| `~/tinydroid-alat/android-11` | `android.jar` of platform 30 |
-| `~/tinydroid-alat/platform-tools` | `adb` |
-| `~/tinydroid-alat/fwstubs.jar` | the classes of the framework with the hidden ones, made out of the image by `tools/dev/dexstub.py`; our Java code is compiled against it |
+| `~/tinydroid-tools/android-15` | build tools: `aapt2`, `d8`, `apksigner` |
+| `~/tinydroid-tools/android-11` | `android.jar` of platform 30 |
+| `~/tinydroid-tools/platform-tools` | `adb` |
+| `~/tinydroid-tools/fwstubs.jar` | the classes of the framework with the hidden ones, made out of the image by `tools/dev/dexstub.py`; our Java code is compiled against it |
 | `image/` | the system image, 100 MB |
 
 ## After a change
@@ -35,7 +35,9 @@ A stable Rust from the last months is fine; 1.97 and 1.99 are known to work. A c
 | `core/`, `host/` | `cargo build --profile quick -p tinydroid` |
 | `java/`, `apps/home/` | `tools/dev/java.sh`, which puts the result into `image/` |
 | `tests/<app>/` | nothing, the scripts build their apps with `tests/apk.sh` |
-| `tools/mkimage.py` | the image: by hand as [below](#the-system-image), or delete `image/` and run `tools/dev/siapkan.sh`, which fetches the package again; then `tools/dev/java.sh` |
+| `tools/mkimage.py` | the image: by hand as [below](#the-system-image), or delete `image/` and run `tools/dev/setup.sh`, which fetches the package again; then `tools/dev/java.sh` |
+
+The `Makefile` has short names for these commands and those of [testing.md](testing.md): `make` lists them.
 
 The profile `quick` is for work: a few per cent slower than a release, and much faster to build.
 
@@ -63,7 +65,7 @@ To try it under Wine (`sudo apt install wine64 wine xvfb`):
 
     tools/dev/winimage.sh                                                      # the image without symbolic links, in image-win/
     tools/dev/win.sh /tmp/data app.apk --script "wait 5000; shot /tmp/a.png"      # without a window
-    Xvfb :77 -screen 0 1920x1080x24 & tools/dev/winjendela.sh /tmp/data            # with one
+    Xvfb :77 -screen 0 1920x1080x24 & tools/dev/winshow.sh /tmp/data            # with one
 
 ## WebAssembly
 
@@ -89,14 +91,14 @@ Before you give a package to others, read the next section, [NOTICE](../NOTICE) 
 
 `image/` is the part of Android 11 that runs unchanged: the framework, the core libraries, ICU, fonts, libc and the dynamic linker. It is not in this repository.
 
-`siapkan.sh` makes it in two steps, which you can also do by hand:
+`setup.sh` makes it in two steps, which you can also do by hand:
 
     tools/dev/sysroot.py arm64-v8a-30_r02.zip SYSROOT
-    tools/mkimage.py SYSROOT image --d8 ~/tinydroid-alat/android-15/lib/d8.jar
+    tools/mkimage.py SYSROOT image --d8 ~/tinydroid-tools/android-15/lib/d8.jar
 
 `sysroot.py` reads the system partition and its modules (APEX) out of the package `system-images;android-30;aosp_atd;arm64-v8a` of the Android SDK. That is Android 11 as Google builds it from the sources of AOSP for automated tests, without apps of Google. `mkimage.py` takes what apps need and leaves out the rest: 20 JAR files become one set of DEX files, resources and locale data keep the languages and densities that are asked for (`--locales`, `--density`, `--width`), and of the fonts a few remain. The locale data of all other languages go into a file of their own, `world66l.dat`, of which only the pages of the languages in use are read. The words of Android itself, such as Copy and Cancel, are in `java/words/words.txt` for 80 other languages: `java.sh` makes a second table of resources out of them (`tools/words.py`), which only a device opens that speaks one of these. The code itself is not changed, with one exception: the libraries `libssl.so` and `libcrypto.so` get other names, because apps bring their own under these.
 
-The image in that package is from 2020 and 2021. `mkimage.py` adds the root certificates that are trusted today, from the package `ca-certificates` of your system. `tools/mkimage.py --certs image` does only that, for an image that is there already. Images that were made with an older `mkimage.py` lack some pictures of old themes: `java.sh` adds them out of the `android.jar` of the SDK. If they lack `world66l.dat` as well, a device knows only English and Indonesian: `tools/mkimage.py --world image SYSROOT` adds it, and so does `siapkan.sh`, which fetches the package for that. The package scripts do not take an image without it.
+The image in that package is from 2020 and 2021. `mkimage.py` adds the root certificates that are trusted today, from the package `ca-certificates` of your system. `tools/mkimage.py --certs image` does only that, for an image that is there already. Images that were made with an older `mkimage.py` lack some pictures of old themes: `java.sh` adds them out of the `android.jar` of the SDK. If they lack `world66l.dat` as well, a device knows only English and Indonesian: `tools/mkimage.py --world image SYSROOT` adds it, and so does `setup.sh`, which fetches the package for that. The package scripts do not take an image without it.
 
 ### Licences
 
@@ -114,7 +116,7 @@ The image in that package is from 2020 and 2021. `mkimage.py` adds the root cert
 
 `mkimage.py` writes the full texts into `image/NOTICE.txt`, as they come with Google's package, for the parts that are in the image. The package scripts do not take an image without it. [NOTICE](../NOTICE) names the same parts once more, together with everything else that is in a package.
 
-About the package itself: Google offers it under the [Android SDK License Agreement](https://developer.android.com/studio/terms). You accept it for yourself when you run `siapkan.sh`, so read it first. It is for developing apps for compatible implementations of Android (3.1, 3.2), and it does not allow passing the SDK on (3.4). It also says that components under an open-source licence are governed by that licence alone (3.5), and the parts in the image are all of that kind. Whoever does not want to rely on that can build the image from the sources of AOSP, tag `android-11.0.0_r48` or a similar one: `mkimage.py` takes any folder with `system/`, the unpacked modules in `apex/<name>/`, and a `NOTICE.txt`. We have not tried that yet. This is what we understand, not legal advice.
+About the package itself: Google offers it under the [Android SDK License Agreement](https://developer.android.com/studio/terms). You accept it for yourself when you run `setup.sh`, so read it first. It is for developing apps for compatible implementations of Android (3.1, 3.2), and it does not allow passing the SDK on (3.4). It also says that components under an open-source licence are governed by that licence alone (3.5), and the parts in the image are all of that kind. Whoever does not want to rely on that can build the image from the sources of AOSP, tag `android-11.0.0_r48` or a similar one: `mkimage.py` takes any folder with `system/`, the unpacked modules in `apex/<name>/`, and a `NOTICE.txt`. We have not tried that yet. This is what we understand, not legal advice.
 
 ### The order of things in the image
 
@@ -123,13 +125,13 @@ What every start needs should lie on the same pages, because pages are what memo
     TINYDROID_USED=1 target/quick/tinydroid app.apk --script "wait 8000; used /tmp/app.used"
     tools/arrange.py --learn image /tmp/*.used
 
-`mkimage.py --profile FILE` also sorts classes by whether they ran. A development build writes such a file with the script command `profile FILE`. On the home screen we could not measure a difference, so `siapkan.sh` does without.
+`mkimage.py --profile FILE` also sorts classes by whether they ran. A development build writes such a file with the script command `profile FILE`. On the home screen we could not measure a difference, so `setup.sh` does without.
 
 ## Environment variables
 
 | Variable | Meaning |
 |---|---|
-| `ALAT` | where Google's tools are, `~/tinydroid-alat` unless you say something else |
+| `TOOLS` | where Google's tools are, `~/tinydroid-tools` unless you say something else |
 | `SYS`, `WSYS` | the system image, and the one for Windows: `image`, `image-win` |
 | `BIN`, `EXE` | the program that scripts start: `target/quick/tinydroid` and the one for Windows |
 | `BT`, `PF`, `STUBS`, `LIB` | single tools in other places: the build tools, `android.jar` for apps, `fwstubs.jar`, `android.jar` for our Java part |
@@ -144,7 +146,7 @@ What every start needs should lie on the same pages, because pages are what memo
        cd host/win && python3 -m ziglang rc /:auto-includes none /:output-format coff /:target x64 tinydroid.rc tinydroid.o
 
 2. Run all tests ([testing.md](testing.md)). If a library has another version now, or the image has changed, correct `NOTICE`. Describe the release in `docs/releases/v<version>.md`.
-3. Push the tag: `git tag v0.12.0 && git push origin v0.12.0`. GitHub builds both packages from nothing, runs the check of the Windows package on a real Windows, and publishes everything together (`.github/workflows/release.yml`): the packages, the single program for an update, `LICENSE` and `NOTICE`, `openjdk-classes-src.tar.gz` and the checksums. If the check fails, the release stays a draft.
+3. Push the tag: `git tag v0.12.0 && git push origin v0.12.0`. GitHub builds both packages from nothing, runs the check of the Windows package on a real Windows, and publishes everything together (`.github/workflows/release.yml`): the packages, the single program for an update, `LICENSE` and `NOTICE`, `openjdk-classes-src.tar.gz` and the checksums. If the check fails, the release stays a draft. To try a branch on a real Windows without publishing anything, run `gh workflow run release.yml --ref <branch> -f publish=false`; its version must not have a release yet.
 
    `tools/release.sh OUT` makes the same files on a computer of your own. Try them, and publish them with GitHub's tool:
 

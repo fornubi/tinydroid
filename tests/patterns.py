@@ -98,7 +98,7 @@ def question(pat, t, flags=0, whole=False):
 MINE = [r'[\w.+-]+@[\w-]+\.[\w.-]+', r'(?i)\b(?:https?|ftp)://[-A-Z0-9+&@#/%?=~_|!:,.;]*[-A-Z0-9+&@#/%=~_|]', r'^\s*(#{1,6})\s+(.*?)\s*#*$', r'(\*\*|__)(?=\S)(.+?[*_]*)(?<=\S)\1', r'<([a-z][a-z0-9]*)\b[^>]*>(.*?)</\1>',
     r'(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d+))?)?)?', r'(?<![\w])#(\w+)', r'"((?:[^"\\]|\\.)*)"', r'(?m)^(?:[ \t]*\n)+', r'[^a-zA-Z0-9._-]', r'(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])', r'(?s)/\*.*?\*/|//[^\n]*', r'\P{M}\p{M}*+', r'^(?=.*\d)(?=.*[a-z]).{4,}$',
     r'(?i)(\d+)\s*(k|m|g)?b', r'\$\{([^}]*)\}', r'(?:^|,)(?:"([^"]*(?:""[^"]*)*)"|([^",]*))', r'\\u([0-9a-fA-F]{4})', r'(\+|-)?(\d+(?:[.,]\d+)?)(?:e(\+|-)?(\d+))?', r'(.)\1+', r'\s{2,}|\n', r'[\p{Punct}\p{S}]+', r'(?x) \d+ (?: \s* , \s* \d+ )* # numbers']
-SAID = ['Kirim ke budi.santoso@example.com, atau https://example.org/a?b=1&c=%20#x.', '## Judul  ##\n\n \nisi **tebal** dan __juga__ 2024-05-17T08:30:59.123Z', '<b class="x">a</b><i>b</B></i> "a\\"b" /* x\r\n */ // y', '#satu a#dua camelCaseXMLTeks ${nama} 12 KB, 3,5e-7 aabbb', 'e\u0301a\u0308 «kutip» $5+3 \\u00e9 1, 22 ,333  "x ""y""",z']
+SAID = ['Send ke budi.santoso@example.com, atau https://example.org/a?b=1&c=%20#x.', '## Title  ##\n\n \ncontent **thick** dan __juga__ 2024-05-17T08:30:59.123Z', '<b class="x">a</b><i>b</B></i> "a\\"b" /* x\r\n */ // y', '#one a#two camelCaseXMLText ${name} 12 KB, 3,5e-7 aabbb', 'e\u0301a\u0308 «kutip» $5+3 \\u00e9 1, 22 ,333  "x ""y""",z']
 for p in MINE:
     for t in SAID: question(p, t)
 for _ in range(int(sys.argv[1]) if len(sys.argv) > 1 else 20000):

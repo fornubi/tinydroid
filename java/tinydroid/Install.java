@@ -32,7 +32,7 @@ public final class Install extends Activity {
         if ("market".equals(s)) { String q = u.getEncodedQuery(); return Uri.parse("https://play.google.com/store/" + ("search".equals(u.getHost()) ? "search" : "apps/" + u.getHost()) + (q == null ? "" : "?" + q)); }
         return ("https".equals(s) || "http".equals(s)) && "play.google.com".equals(u.getHost()) && String.valueOf(u.getPath()).startsWith("/store") ? u : null;
     }
-    static final String PAGE = "tinydroid.halaman";
+    static final String PAGE = "tinydroid.page";
     /** Stores for free apps that take the address of an app in the Play Store and look for the same one */
     private static final String[] FREE = { "org.fdroid.fdroid", "com.looker.droidify" };
     private static Apps.App free() { for (String p : FREE) if (!p.equals(Pm.get().app.packageName)) { Apps.App a = Apps.find(p); if (a != null) return a; } return null; }

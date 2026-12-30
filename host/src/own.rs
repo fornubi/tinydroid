@@ -37,11 +37,11 @@ pub fn mend(sys: &str) -> Option<(String, Result<(), String>)> {
     if r.is_ok() { check(); }
     Some((was.split(' ').next().filter(|v| !v.is_empty()).unwrap_or("unknown").to_string(), r))
 }
-/// Who updates puts the new program into the old folder, and nothing else. The Periksa.cmd that is there knows the old one by its name, and an older version may have called it something else.
+/// Who updates puts the new program into the old folder, and nothing else. The Check.cmd that is there knows the old one by its name, and an older version may have called it something else.
 #[cfg(windows)]
 fn check() {
-    let Some(p) = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("Periksa.cmd"))) else { return };
+    let Some(p) = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("Check.cmd"))) else { return };
     let _ = std::fs::rename(p.with_file_name("Periksa").with_extension("cmd"), &p);
-    let now = include_str!("../win/Periksa.cmd").replace('\n', "\r\n");
+    let now = include_str!("../win/Check.cmd").replace('\n', "\r\n");
     if std::fs::read_to_string(&p).is_ok_and(|was| was != now) { let _ = std::fs::write(&p, now); }
 }

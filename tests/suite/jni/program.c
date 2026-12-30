@@ -18,7 +18,7 @@ int setpgid(int, int), getpgid(int), setsid(void), open(const char *, int, ...),
 static int number = 7;
 /// 0, or which step went wrong. `me`: this program, `lib`: another library of the app
 static int parent(char *me, char *lib, char **e) {
-    int k = 0, to[2], from[2], err[2], st = -1, pid; char b[300]; char *v[] = { me, "salin", 0 }, *none[] = { "nihil", 0 }, *tidur[] = { me, "tidur", 0 }; long n, all = 0;
+    int k = 0, to[2], from[2], err[2], st = -1, pid; char b[300]; char *v[] = { me, "copy", 0 }, *none[] = { "nothing", 0 }, *sleep[] = { me, "sleep", 0 }; long n, all = 0;
     OK(access(lib, 0) == 0); OK(waitpid(-1, &st, 0) == -1 && *__errno() == 10);
     // what a terminal wants to know of letters that are not ASCII
     OK(iswprint(0xe9) && wcwidth(0x4e2d) == 2);
@@ -32,8 +32,8 @@ static int parent(char *me, char *lib, char **e) {
     close(err[1]); OK(read(err[0], &st, 4) == 4 && st == 2); close(err[0]); OK(waitpid(-1, &st, 0) == pid && st == 127 << 8);
     pid = fork(); if (pid == 0) _exit(3); OK(waitpid(pid, &st, 0) == pid && st == 3 << 8); OK(waitpid(pid, &st, 0) == -1);
     // one that would go on for ever
-    OK(pipe(from) == 0); pid = fork(); if (pid == 0) { dup2(from[1], 1); execve(tidur[0], tidur, e); _exit(1); } close(from[1]); OK(read(from[0], b, 1) == 1); OK(kill(pid, 0) == 0 && kill(pid, 15) == 0); OK(waitpid(pid, &st, 0) == pid && st == 15); close(from[0]);
-    OK(system("exit 5") == 5 << 8); snprintf(b, 300, "echo dari cangkang | %s salin | %s salin", me, me); OK(system(b) == 0);
+    OK(pipe(from) == 0); pid = fork(); if (pid == 0) { dup2(from[1], 1); execve(sleep[0], sleep, e); _exit(1); } close(from[1]); OK(read(from[0], b, 1) == 1); OK(kill(pid, 0) == 0 && kill(pid, 15) == 0); OK(waitpid(pid, &st, 0) == pid && st == 15); close(from[0]);
+    OK(system("exit 5") == 5 << 8); snprintf(b, 300, "echo from the shell | %s copy | %s copy", me, me); OK(system(b) == 0);
     return number == 7 ? 0 : 99;
 }
 // ---- one that is its own child ----
@@ -45,7 +45,7 @@ static void *hand(void *x) {
     long me = (long)x; char b[1000]; for (int i = 0; i < 1000; i++) b[i] = 'a' + me; half(x);
     for (int i = 0; i < 400; i++) { pthread_mutex_lock(job.lock); while (job.turn % 3 != me) pthread_cond_wait(job.bell, job.lock); write(job.to, b, 1000); job.turn++; pthread_cond_broadcast(job.bell); pthread_mutex_unlock(job.lock); }
     if (me == 2 && job.how == 1) _exit(6);
-    if (me == 2 && job.how == 2) { char *v[] = { job.me, "nomor", 0 }; dup2(job.to, 1); execve(v[0], v, job.e); }
+    if (me == 2 && job.how == 2) { char *v[] = { job.me, "number", 0 }; dup2(job.to, 1); execve(v[0], v, job.e); }
     if (me == 2 && job.how == 3) *(volatile int *)8 = 1;
     if (job.how) for (;;) usleep(1000000);
     return x;
@@ -56,7 +56,7 @@ static void crew(int to, int how, char *me, char **e) {
     _exit(job.turn == 1200 && r[2] == (void *)2 ? 5 : 1);
 }
 static int split(char *me, char **e) {
-    int k = 0, p[2], q[2], st = -1, pid; char b[300], *heap = malloc(5000), *more, *v[] = { me, "salin", 0 }, *w[] = { me, "x", 0 }; long n, all = 0;
+    int k = 0, p[2], q[2], st = -1, pid; char b[300], *heap = malloc(5000), *more, *v[] = { me, "copy", 0 }, *w[] = { me, "x", 0 }; long n, all = 0;
     loose(); for (int i = 0; i < 5000; i++) heap[i] = i % 100; big[100000] = 1; OK(pipe(p) == 0);
     // what it does with its memory the parent does not see. It has a child, too, which writes more than a pipe holds before anybody reads
     pid = fork(); if (pid == 0) {
@@ -78,18 +78,18 @@ static int split(char *me, char **e) {
     // what it has open goes along under its number, except for what is to be closed then: with fork, and with vfork, where a child runs in the memory of its parent
     for (int i = 0; i < 2; i++) {
         OK(pipe(p) == 0 && pipe(q) == 0); int far = fcntl(p[0], 0, 20), shut = fcntl(q[0], 1030, 20); OK(far == 20 && shut == 21 && fcntl(far, 1) == 0 && fcntl(shut, 1) == 1 && fcntl(q[1], 2, 1) == 0 && fcntl(q[1], 1) == 1);
-        char *z[] = { me, "lain", 0 }; pid = i ? vfork() : fork(); if (pid == 0) { dup2(q[1], 9); close(p[1]); execve(z[0], z, e); _exit(1); }
+        char *z[] = { me, "other", 0 }; pid = i ? vfork() : fork(); if (pid == 0) { dup2(q[1], 9); close(p[1]); execve(z[0], z, e); _exit(1); }
         // (the second time this side keeps what the other one reads. That one sees the end all the same)
         close(p[0]); if (!i) close(far); close(q[1]); close(shut); OK(write(p[1], "wxyz", 4) == 4); close(p[1]); all = 0; while ((n = read(q[0], b + all, 100)) > 0) all += n; close(q[0]); OK(all == 4 && b[0] == ('w' ^ 1) && b[3] == ('z' ^ 1)); OK(waitpid(-1, &st, 0) == pid && st == 6 << 8); if (i) close(far);
     }
     // and one that writes on and on hears that nobody reads any more, though this side could write there as well
-    OK(pipe(p) == 0); char *y[] = { me, "ribut", "on", 0 }; pid = fork(); if (pid == 0) { dup2(p[1], 1); dup2(p[1], 2); close(p[0]); execve(y[0], y, e); _exit(1); } OK(read(p[0], b, 300) == 300); close(p[0]); OK(waitpid(pid, &st, 0) == pid && st == 13); y[2] = 0;
+    OK(pipe(p) == 0); char *y[] = { me, "noise", "on", 0 }; pid = fork(); if (pid == 0) { dup2(p[1], 1); dup2(p[1], 2); close(p[0]); execve(y[0], y, e); _exit(1); } OK(read(p[0], b, 300) == 300); close(p[0]); OK(waitpid(pid, &st, 0) == pid && st == 13); y[2] = 0;
     // unless it does not want to hear that, which it has from whoever has started it
     signal(13, (void (*)(int))1); OK(pipe(q) == 0); pid = fork(); if (pid == 0) { dup2(q[1], 1); dup2(q[1], 2); close(q[0]); execve(y[0], y, e); _exit(1); } OK(read(q[0], b, 300) == 300); close(q[0]); OK(waitpid(pid, &st, 0) == pid && st == 7 << 8); signal(13, (void (*)(int))0); close(q[1]); close(p[1]);
     // one that falls
-    pid = fork(); if (pid == 0) { char *z[] = { me, "jatuh", 0 }; execve(z[0], z, e); _exit(1); } OK(waitpid(pid, &st, 0) == pid && (st & 127) == 6);
+    pid = fork(); if (pid == 0) { char *z[] = { me, "crash", 0 }; execve(z[0], z, e); _exit(1); } OK(waitpid(pid, &st, 0) == pid && (st & 127) == 6);
     // a connection goes both ways
-    OK(socketpair(1, 1, 0, p) == 0); pid = fork(); if (pid == 0) { dup2(p[1], 20); close(p[0]); char *z[] = { me, "dua", 0 }; execve(z[0], z, e); _exit(1); } close(p[1]); OK(write(p[0], "ab", 2) == 2 && read(p[0], b, 9) == 2 && b[0] == ('a' ^ 1) && read(p[0], b, 9) == 0); close(p[0]); OK(waitpid(pid, &st, 0) == pid && st == 7 << 8);
+    OK(socketpair(1, 1, 0, p) == 0); pid = fork(); if (pid == 0) { dup2(p[1], 20); close(p[0]); char *z[] = { me, "two", 0 }; execve(z[0], z, e); _exit(1); } close(p[1]); OK(write(p[0], "ab", 2) == 2 && read(p[0], b, 9) == 2 && b[0] == ('a' ^ 1) && read(p[0], b, 9) == 0); close(p[0]); OK(waitpid(pid, &st, 0) == pid && st == 7 << 8);
     // a child of vfork has the memory of its parent: what it writes stays, also in the lists of the heap
     for (int i = 1; i <= 40; i++) {
         volatile int seen = 0; char *x[60]; pid = vfork(); if (pid == 0) { for (int j = 0; j < 60; j++) x[j] = malloc(16 + j * 40); for (int j = 0; j < 60; j += 2) free(x[j]); seen = i; _exit(3); }
@@ -108,25 +108,25 @@ static int split(char *me, char **e) {
     // a word that both see: one waits for it and the other one wakes it
     int *word = mmap(0, 4096, 3, 0x21, -1, 0); OK(word != (void *)-1); pid = fork(); if (pid == 0) { usleep(3000); *word = 1; _exit(syscall(98, word, 1, 1, 0, 0, 0) == 1 ? 8 : 1); } OK(syscall(98, word, 0, 0, 0, 0, 0) == 0 && *word == 1); OK(waitpid(pid, &st, 0) == pid && st == 8 << 8);
     // a folder that is not there is none to go to; one that is open is
-    int here = open(".", 0); OK(here > 2 && chdir("nihil") == -1 && *__errno() == 2 && chdir(me) == -1 && *__errno() == 20 && chdir("/") == 0 && getcwd(b, 200) && !b[1]); OK(fchdir(here) == 0 && getcwd(b, 200) && b[1]); close(here);
+    int here = open(".", 0); OK(here > 2 && chdir("nothing") == -1 && *__errno() == 2 && chdir(me) == -1 && *__errno() == 20 && chdir("/") == 0 && getcwd(b, 200) && !b[1]); OK(fchdir(here) == 0 && getcwd(b, 200) && b[1]); close(here);
     // several pieces at a place in a file
-    struct { void *p; u64 n; } l[2] = { { "ab", 2 }, { "cde", 3 } }; int file = open("potong", 01102, 0600); OK(pwritev(file, l, 2, 3) == 5); l[0].p = b; l[1].p = b + 10; OK(preadv(file, l, 2, 4) == 4 && b[0] == 'b' && b[1] == 'c' && b[10] == 'd' && b[11] == 'e'); close(file); unlink("potong");
+    struct { void *p; u64 n; } l[2] = { { "ab", 2 }, { "cde", 3 } }; int file = open("cut", 01102, 0600); OK(pwritev(file, l, 2, 3) == 5); l[0].p = b; l[1].p = b + 10; OK(preadv(file, l, 2, 4) == 4 && b[0] == 'b' && b[1] == 'c' && b[10] == 'd' && b[11] == 'e'); close(file); unlink("cut");
     unsigned ids[3]; OK(getresuid(ids, ids + 1, ids + 2) == 0 && ids[0] == getuid() && ids[2] == ids[0]);
     // a clock that rings: for whoever has set it, and for a child, also when that is another program by then
     long it[4] = { 0, 0, 0, 5000 }, at[4] = { 0, 0, 0, 5000000 }; void *id; signal(14, bell);
     rang = 0; OK(setitimer(0, it, 0) == 0 && usleep(5000000) == -1 && rang == 14); rang = 0; OK(timer_create(0, 0, &id) == 0 && timer_settime(id, 0, at, 0) == 0 && usleep(5000000) == -1 && rang == 14 && timer_delete(id) == 0); rang = 0; signal(14, (void (*)(int))0);
-    for (int i = 0; i < 2; i++) { pid = fork(); if (pid == 0) { it[3] = 30000; setitimer(0, it, 0); char *z[] = { me, "tidur", 0 }; dup2(open("/dev/null", 1), 1); if (i) execve(z[0], z, e); for (;;) usleep(1000000); } OK(waitpid(pid, &st, 0) == pid && st == 14 && !rang); }
+    for (int i = 0; i < 2; i++) { pid = fork(); if (pid == 0) { it[3] = 30000; setitimer(0, it, 0); char *z[] = { me, "sleep", 0 }; dup2(open("/dev/null", 1), 1); if (i) execve(z[0], z, e); for (;;) usleep(1000000); } OK(waitpid(pid, &st, 0) == pid && st == 14 && !rang); }
     // one that waits for nothing, and one that computes for ever: a signal ends them. The second one is in a group of its own
     pid = fork(); if (pid == 0) for (;;) usleep(1000000); usleep(1000); OK(waitpid(pid, &st, 1) == 0 && kill(pid, 15) == 0 && waitpid(pid, &st, 0) == pid && st == 15);
     pid = fork(); if (pid == 0) for (volatile long i = 0;; i++) { } usleep(1000); OK(setpgid(pid, pid) == 0 && getpgid(pid) == pid && getpgid(0) != pid); OK(kill(-pid, 9) == 0 && waitpid(-pid, &st, 0) == pid && st == 9); OK(kill(pid, 15) == -1);
     // a program that wants to hear a signal hears it, whoever has sent it, and one that ignores it goes on
-    OK(pipe(p) == 0); pid = fork(); if (pid == 0) { char *z[] = { me, "dengar", 0 }; dup2(p[1], 1); close(p[0]); execve(z[0], z, e); _exit(1); } close(p[1]); OK(read(p[0], b, 1) == 1 && kill(pid, 15) == 0); OK(waitpid(pid, &st, 0) == pid && st == 15 << 8); close(p[0]);
+    OK(pipe(p) == 0); pid = fork(); if (pid == 0) { char *z[] = { me, "listen", 0 }; dup2(p[1], 1); close(p[0]); execve(z[0], z, e); _exit(1); } close(p[1]); OK(read(p[0], b, 1) == 1 && kill(pid, 15) == 0); OK(waitpid(pid, &st, 0) == pid && st == 15 << 8); close(p[0]);
     signal(15, (void (*)(int))1); pid = fork(); if (pid == 0) for (;;) usleep(1000000); OK(kill(0, 15) == 0 && kill(getpid(), 15) == 0); signal(15, (void (*)(int))0); OK(kill(pid, 9) == 0 && waitpid(pid, &st, 0) == pid && st == 9);
     // it has the number that whoever has started it knows, also once it has become another one
-    OK(pipe(p) == 0); pid = fork(); if (pid == 0) { char *z[] = { me, "nomor", "lagi", 0 }; dup2(p[1], 1); close(p[0]); execve(z[0], z, e); _exit(1); } close(p[1]); all = 0; while ((n = read(p[0], b + all, 140 - all)) > 0) all += n; b[all] = 0; close(p[0]);
+    OK(pipe(p) == 0); pid = fork(); if (pid == 0) { char *z[] = { me, "number", "again", 0 }; dup2(p[1], 1); close(p[0]); execve(z[0], z, e); _exit(1); } close(p[1]); all = 0; while ((n = read(p[0], b + all, 140 - all)) > 0) all += n; b[all] = 0; close(p[0]);
     snprintf(b + 150, 150, "%d %d;%d %d;", pid, getpid(), pid, getpid()); OK(!strcmp(b, b + 150)); OK(waitpid(pid, &st, 0) == pid && st == 0);
     // what no disk has: folders with something in them. A program knows its own name
-    char home[200]; OK(getcwd(home, 200) && chdir("/proc/self") == 0 && access("status", 0) == 0 && chdir("/dev") == 0 && access("null", 0) == 0 && access("nihil", 0) == -1 && fchdir(here = open("/sys/devices/system/cpu", 0)) == 0 && access("cpu0/cpufreq/scaling_max_freq", 4) == 0); close(here); chdir(home);
+    char home[200]; OK(getcwd(home, 200) && chdir("/proc/self") == 0 && access("status", 0) == 0 && chdir("/dev") == 0 && access("null", 0) == 0 && access("nothing", 0) == -1 && fchdir(here = open("/sys/devices/system/cpu", 0)) == 0 && access("cpu0/cpufreq/scaling_max_freq", 4) == 0); close(here); chdir(home);
     int own = 0, files = 0; void *dir = opendir("/proc"); struct { long ino, off; unsigned short len; unsigned char type; char name[256]; } *f; OK(dir); snprintf(b, 300, "%d", getpid()); while ((f = readdir(dir))) { files++; own += f->type == 4 && !strcmp(f->name, b); } closedir(dir); OK(own == 1 && files > 10);
     here = open("/proc/self/cmdline", 0); n = read(here, b, 299); close(here); OK(n > 6 && !strcmp(b, me) && !strcmp(b + strlen(b) + 1, "belah")); OK(access("/system/bin/sh", 1) == 0 && access("/system/bin/su", 0) == -1); here = open("/system/bin/ls", 0); OK(read(here, b, 4) == 4 && b[1] == 'E'); close(here); OK(access("/system/etc/hosts", 4) == 0); here = open("/system/etc/hosts", 0); OK(read(here, b, 9) == 9 && b[8] == '1'); close(here);
     // and in the end it becomes another one
@@ -170,25 +170,25 @@ static int run(int n, char **a, char **e) {
     if (n > 1 && !strcmp(a[1], "belah")) return split(a[0], e);
     // it ends at once, and what it leaves behind goes on: a child of its child
     if (n > 1 && !strcmp(a[1], "tinggal")) { if (fork()) return 4; if (setsid() != getpid()) return 1; if (fork()) _exit(0); while (access("jalan", 0)) usleep(2000); int f = open("tinggal", 0101, 0600); write(f, "ya", 2); close(f); return 0; }
-    if (n > 1 && !strcmp(a[1], "lain")) { char b[20]; long k, all = 0; if (fcntl(21, 1) != -1 || *__errno() != 9) return 5; while ((k = read(20, b, 20)) > 0) { for (int i = 0; i < k; i++) b[i] ^= 1; all += write(9, b, k); } return all == 4 ? 6 : 7; }
-    if (n > 1 && !strcmp(a[1], "dua")) { char b[9]; long k = read(20, b, 9); for (int i = 0; i < k; i++) b[i] ^= 1; write(20, b, k); return 7; }
-    if (n > 2 && !strcmp(a[1], "induk")) return parent(a[0], a[2], e);
-    if (n > 1 && !strcmp(a[1], "salin")) { char *b = malloc(70000); long k, all = 0; while ((k = read(0, b, 70000)) > 0) { for (long i = 0; i < k; i++) b[i] ^= 1; for (long o = 0, w; o < k; o += w) if ((w = write(1, b + o, k - o)) < 0) return 1; all += k; } free(b); char s[40]; write(2, s, snprintf(s, 40, "%ld", all)); return 0; }
-    if (n > 1 && !strcmp(a[1], "jatuh")) abort();
-    if (n > 1 && !strcmp(a[1], "nomor")) { char s[60], *z[] = { a[0], "nomor", 0 }; write(1, s, snprintf(s, 60, "%d %d;", getpid(), getppid())); if (n > 2) execve(z[0], z, e); return 0; }
-    if (n > 1 && !strcmp(a[1], "dengar")) { signal(15, bell); write(1, "x", 1); while (!rang) usleep(1000); return rang; }
-    if (n > 1 && !strcmp(a[1], "tidur")) { write(1, "x", 1); for (;;) usleep(100000); }
+    if (n > 1 && !strcmp(a[1], "other")) { char b[20]; long k, all = 0; if (fcntl(21, 1) != -1 || *__errno() != 9) return 5; while ((k = read(20, b, 20)) > 0) { for (int i = 0; i < k; i++) b[i] ^= 1; all += write(9, b, k); } return all == 4 ? 6 : 7; }
+    if (n > 1 && !strcmp(a[1], "two")) { char b[9]; long k = read(20, b, 9); for (int i = 0; i < k; i++) b[i] ^= 1; write(20, b, k); return 7; }
+    if (n > 2 && !strcmp(a[1], "parent")) return parent(a[0], a[2], e);
+    if (n > 1 && !strcmp(a[1], "copy")) { char *b = malloc(70000); long k, all = 0; while ((k = read(0, b, 70000)) > 0) { for (long i = 0; i < k; i++) b[i] ^= 1; for (long o = 0, w; o < k; o += w) if ((w = write(1, b + o, k - o)) < 0) return 1; all += k; } free(b); char s[40]; write(2, s, snprintf(s, 40, "%ld", all)); return 0; }
+    if (n > 1 && !strcmp(a[1], "crash")) abort();
+    if (n > 1 && !strcmp(a[1], "number")) { char s[60], *z[] = { a[0], "number", 0 }; write(1, s, snprintf(s, 60, "%d %d;", getpid(), getppid())); if (n > 2) execve(z[0], z, e); return 0; }
+    if (n > 1 && !strcmp(a[1], "listen")) { signal(15, bell); write(1, "x", 1); while (!rang) usleep(1000); return rang; }
+    if (n > 1 && !strcmp(a[1], "sleep")) { write(1, "x", 1); for (;;) usleep(100000); }
     // it hears a signal as soon as it does not hold that back any more, a timer that is read wakes it up, and it can start itself
-    if (n > 1 && !strcmp(a[1], "lagi")) {
+    if (n > 1 && !strcmp(a[1], "again")) {
         signal(10, bell); raise(10); if (rang) return 6; loose(); if (rang != 10) return 1;
         int f = timerfd_create(1, 0); long at[4] = { 0, 0, 0, 5000000 }, k = 0; timerfd_settime(f, 0, at, 0); if (read(f, &k, 8) != 8 || k != 1) return 2;
         char s[300]; snprintf(s, 300, "%s x", a[0]); void *p = popen(s, "r"); if (!p || !fgets(s, 300, p) || s[0] != '2' || s[2] != 'x') return 3; return pclose(p) == 42 << 8 ? 5 : 4;
     }
     // much on the error output, whoever reads that
     // (what it has written may be on its way for a while: 400 KB have room there. With one more word it writes far more)
-    if (n > 1 && !strcmp(a[1], "ribut")) { char b[1000]; for (int i = 0; i < 1000; i++) b[i] = 'e'; for (int i = 0; i < (n > 2 ? 100000 : 400); i++) write(2, b, 1000); write(1, "sudah", 5); return 7; }
+    if (n > 1 && !strcmp(a[1], "noise")) { char b[1000]; for (int i = 0; i < 1000; i++) b[i] = 'e'; for (int i = 0; i < (n > 2 ? 100000 : 400); i++) write(2, b, 1000); write(1, "ended", 5); return 7; }
     long t[2]; void *r[2]; for (long i = 0; i < 2; i++) pthread_create(t + i, 0, half, (void *)i); for (int i = 0; i < 2; i++) pthread_join(t[i], r + i);
-    char d[200]; printf("%d", n); for (int i = 1; i < n; i++) printf("[%s]", a[i]); printf(" %s %s %ld\n", getcwd(d, 200), getenv("NAMA"), (long)r[0] - (long)r[1]);
+    char d[200]; printf("%d", n); for (int i = 1; i < n; i++) printf("[%s]", a[i]); printf(" %s %s %ld\n", getcwd(d, 200), getenv("NAME"), (long)r[0] - (long)r[1]);
     return 42;
 }
 __attribute__((naked)) void _start(void) { __asm__("mov x0, sp\n b begin"); }

@@ -102,6 +102,6 @@ mod tests {
         assert_eq!(c("/storage/emulated/0/Android/data/a.b/files"), None);
         assert!(journal("/data/user/0/a.b/databases/x-journal") && !journal("/data/user/0/a.b/databases/x-wal"));
         assert!(fleeting("/data/user/0/a.b/cache/image_manager_disk_cache/12ab.0") && fleeting("/data/user/0/a.b/cache/x/v2.ols100.1/7/1.cnt") && fleeting("/data/user/0/a.b/cache/picasso-cache/1"));
-        assert!(!fleeting("/data/user/0/a.b/cache/images/foto.jpg") && !fleeting("/data/user/0/a.b/cache/x.apk") && !fleeting("/data/user/0/a.b/files/image_cache/1") && !fleeting("/data/user/0/a.b/cache"));
+        assert!(!fleeting("/data/user/0/a.b/cache/images/photo.jpg") && !fleeting("/data/user/0/a.b/cache/x.apk") && !fleeting("/data/user/0/a.b/files/image_cache/1") && !fleeting("/data/user/0/a.b/cache"));
     }
 }

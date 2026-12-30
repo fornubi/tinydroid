@@ -49,7 +49,7 @@ final class Google {
         s.test("no service of Google's", () -> {
             for (String[] a : new String[][] { { GMS, GMS + ".ads.identifier.service.START" }, { GMS, GMS + ".auth.GOOGLE_SIGN_IN" }, { GMS, GMS + ".auth.api.signin.service.START" }, { GMS, GMS + ".auth.api.identity.service.signin.START" }, { GMS, GMS + ".safetynet.service.START" }, { GMS, GMS + ".games.service.START" }, { GMS, GMS + ".auth.GetToken" }, { GMS, "com.google.android.c2dm.intent.REGISTER" },
                 { SHOP, "com.android.vending.billing.InAppBillingService.BIND" }, { SHOP, "com.android.vending.licensing.ILicensingService" }, { SHOP, "com.google.android.finsky.BIND_GET_INSTALL_REFERRER_SERVICE" }, { SHOP, "com.google.android.play.core.integrityservice.BIND_INTEGRITY_SERVICE" }, { SHOP, "com.google.android.play.core.install.BIND_UPDATE_SERVICE" } })
-                for (Intent i : new Intent[] { new Intent(a[1]), new Intent(a[1]).setPackage(a[0]), new Intent().setClassName(a[0], a[1]), /* a class that the app has itself, as those that are in both */ new Intent().setClassName(a[0], Rekening.Penjaga.class.getName()), new Intent().setClassName(a[0], Rekening.Tetap.class.getName()) }) {
+                for (Intent i : new Intent[] { new Intent(a[1]), new Intent(a[1]).setPackage(a[0]), new Intent().setClassName(a[0], a[1]), /* a class that the app has itself, as those that are in both */ new Intent().setClassName(a[0], Logins.Guard.class.getName()), new Intent().setClassName(a[0], Logins.Lasting.class.getName()) }) {
                     eq(pm.resolveService(i, 0), null); eq(pm.queryIntentServices(i, PackageManager.MATCH_ALL).size(), 0); eq(pm.resolveActivity(i, 0), null); eq(pm.queryIntentActivities(i, PackageManager.MATCH_ALL).size(), 0); eq(pm.queryBroadcastReceivers(i, 0).size(), 0);
                     // without the name of a package it is for nobody in particular, and a phone does not take that at all
                     if (i.getPackage() != null || i.getComponent() != null) { eq(bind(s, i), false); eq(s.startService(i), null); }
@@ -58,32 +58,32 @@ final class Google {
             for (String n : new String[] { "com.google.android.gsf.gservices", GMS + ".chimera", GMS + ".phenotype" }) { eq(pm.resolveContentProvider(n, 0), null); eq(s.getContentResolver().query(Uri.parse("content://" + n + "/api/x"), null, null, null, null), null); eq(s.getContentResolver().acquireUnstableContentProviderClient(n), null); }
         });
         s.test("no account of Google's", () -> {
-            AccountManager m = AccountManager.get(s); Account a = new Account("orang@contoh.test", TYPE);
+            AccountManager m = AccountManager.get(s); Account a = new Account("person@example.test", TYPE);
             eq(m.getAccountsByType(TYPE).length, 0); for (Account x : m.getAccounts()) eq(theirs(x.type), false); for (AuthenticatorDescription d : m.getAuthenticatorTypes()) eq(theirs(d.type), false);
-            eq(Rekening.soon(m.getAccountsByTypeAndFeatures(TYPE, new String[] { "service_mail" }, null, null)).length, 0);
-            no(AuthenticatorException.class, () -> Rekening.soon(m.addAccount(TYPE, null, null, null, s, null, null))); no(AuthenticatorException.class, () -> Rekening.soon(m.getAuthToken(a, "oauth2:email", null, s, null, null))); no(AuthenticatorException.class, () -> Rekening.soon(m.getAuthToken(a, "oauth2:email", null, false, null, null)));
+            eq(Logins.soon(m.getAccountsByTypeAndFeatures(TYPE, new String[] { "service_mail" }, null, null)).length, 0);
+            no(AuthenticatorException.class, () -> Logins.soon(m.addAccount(TYPE, null, null, null, s, null, null))); no(AuthenticatorException.class, () -> Logins.soon(m.getAuthToken(a, "oauth2:email", null, s, null, null))); no(AuthenticatorException.class, () -> Logins.soon(m.getAuthToken(a, "oauth2:email", null, false, null, null)));
             no(SecurityException.class, () -> m.addAccountExplicitly(a, null, null)); no(SecurityException.class, () -> m.getPassword(a));
             // the page on which somebody chooses one says that there is none, and the app goes on without
             Intent of = AccountManager.newChooseAccountIntent(null, null, new String[] { TYPE }, null, null, null, null), more = new Intent(Settings.ACTION_ADD_ACCOUNT).putExtra(Settings.EXTRA_ACCOUNT_TYPES, new String[] { TYPE });
-            eq(of.resolveActivity(pm) != null, true); eq(Buku.ask(s, new Intent(s, Buku.Minta.class).putExtra("i", of), "OK"), "9 0"); eq(Buku.Minta.back, null);
-            eq(Buku.ask(s, new Intent(s, Buku.Minta.class).putExtra("i", more)), "9 0"); eq(Buku.Minta.back, null);
+            eq(of.resolveActivity(pm) != null, true); eq(Phonebook.ask(s, new Intent(s, Phonebook.Request.class).putExtra("i", of), "OK"), "9 0"); eq(Phonebook.Request.back, null);
+            eq(Phonebook.ask(s, new Intent(s, Phonebook.Request.class).putExtra("i", more)), "9 0"); eq(Phonebook.Request.back, null);
         });
         s.test("pages of the Play Store", () -> {
-            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=org.contoh"));
-            for (String u : new String[] { "market://details?id=org.contoh", "market://search?q=peta", "https://play.google.com/store/apps/details?id=org.contoh&hl=id" }) eq(new Intent(Intent.ACTION_VIEW, Uri.parse(u)).resolveActivity(pm).getClassName(), "tinydroid.Install");
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=org.example"));
+            for (String u : new String[] { "market://details?id=org.example", "market://search?q=map", "https://play.google.com/store/apps/details?id=org.example&hl=id" }) eq(new Intent(Intent.ACTION_VIEW, Uri.parse(u)).resolveActivity(pm).getClassName(), "tinydroid.Install");
             // what is meant for that app and no other finds nobody
-            for (String p : new String[] { SHOP, "toko.lain" }) { Intent x = new Intent(i).setPackage(p); eq(x.resolveActivity(pm), null); no(ActivityNotFoundException.class, () -> s.startActivity(x)); }
-            eq(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/about")).resolveActivity(pm).getClassName(), "tinydroid.Peramban");
+            for (String p : new String[] { SHOP, "shop.other" }) { Intent x = new Intent(i).setPackage(p); eq(x.resolveActivity(pm), null); no(ActivityNotFoundException.class, () -> s.startActivity(x)); }
+            eq(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/about")).resolveActivity(pm).getClassName(), "tinydroid.Browser");
             // the page says how it is, and where else the app may be
-            Buku.Minta.got.clear(); s.runOnUiThread(() -> s.startActivity(new Intent(s, Buku.Minta.class).putExtra("i", i)));
-            Buku.until(s, () -> Touch.windows().stream().anyMatch(w -> w.hasWindowFocus() && Touch.see(w).startsWith("There is no Play Store here | org.contoh | "))); String[] see = { "" };
-            Buku.until(s, () -> { for (android.view.View w : Touch.windows()) if (w.hasWindowFocus()) see[0] = Touch.see(w); return true; }); eq(see[0].endsWith(" | Search on the F-Droid site | Open in the computer's browser | Cancel | "), true);
-            Touch.tap(s, "Cancel"); eq(Buku.Minta.got.poll(10, java.util.concurrent.TimeUnit.SECONDS), "9 0");
+            Phonebook.Request.got.clear(); s.runOnUiThread(() -> s.startActivity(new Intent(s, Phonebook.Request.class).putExtra("i", i)));
+            Phonebook.until(s, () -> Touch.windows().stream().anyMatch(w -> w.hasWindowFocus() && Touch.see(w).startsWith("There is no Play Store here | org.example | "))); String[] see = { "" };
+            Phonebook.until(s, () -> { for (android.view.View w : Touch.windows()) if (w.hasWindowFocus()) see[0] = Touch.see(w); return true; }); eq(see[0].endsWith(" | Search on the F-Droid site | Open in the computer's browser | Cancel | "), true);
+            Touch.tap(s, "Cancel"); eq(Phonebook.Request.got.poll(10, java.util.concurrent.TimeUnit.SECONDS), "9 0");
         });
         s.test("where an app has come from", () -> {
             // this one was put here by hand: nobody has brought it
             InstallSourceInfo i = pm.getInstallSourceInfo(me); eq(pm.getInstallerPackageName(me), null); eq(i.getInstallingPackageName(), null); eq(i.getInitiatingPackageName(), null); eq(i.getOriginatingPackageName(), null); eq(pm.getInstallerPackageName("android"), null);
-            for (String p : new String[] { GMS, SHOP, "org.contoh.nihil" }) { no(IllegalArgumentException.class, () -> pm.getInstallerPackageName(p)); no(NameNotFoundException.class, () -> pm.getInstallSourceInfo(p)); }
+            for (String p : new String[] { GMS, SHOP, "org.example.nothing" }) { no(IllegalArgumentException.class, () -> pm.getInstallerPackageName(p)); no(NameNotFoundException.class, () -> pm.getInstallSourceInfo(p)); }
             // and nobody can say so in the name of somebody else
             Field f = PackageInstaller.class.getDeclaredField("mInstaller"); f.setAccessible(true); PackageInstaller q = pm.getPackageInstaller(); Object o = f.get(q);
             Method m = Class.forName("android.content.pm.IPackageInstaller").getMethod("createSession", PackageInstaller.SessionParams.class, String.class, int.class);

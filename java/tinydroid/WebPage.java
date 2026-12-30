@@ -48,7 +48,7 @@ public abstract class WebPage implements WebViewProvider, WebViewProvider.ViewDe
     private boolean alone() { return !dead && v.getParent() == null && !v.isAttachedToWindow() && (printing || want != null && c != null && (want.data != null || want.url.startsWith("file:"))); }
     private void look(boolean leaving) {
         boolean w = window(leaving);
-        boolean x = w && v.isShown() && big() || !dead && Setelan.web().equals("always") && (want != null || n != 0);
+        boolean x = w && v.isShown() && big() || !dead && Prefs.web().equals("always") && (want != null || n != 0);
         WebEngine.main.removeCallbacks(hidden);
         if (!x && alone()) { if (!seen && want != null) WebEngine.main.postDelayed(hidden, 300); return; }
         // one that is there but tiny only counts visits
@@ -315,6 +315,7 @@ public abstract class WebPage implements WebViewProvider, WebViewProvider.ViewDe
                 // a new page says nothing as long as it is at its top
                 p.super_scrollTo(0, 0);
                 from = 0;
+                expect();
                 String at = url;
                 boolean bad = sick;
                 // apps look at the cookies in every one of these calls
@@ -386,7 +387,7 @@ public abstract class WebPage implements WebViewProvider, WebViewProvider.ViewDe
         if (!loading) { stopped(); return; }
         loading = false; ours = false;
         String u = url;
-        fresh(() -> { progress(100); if (c != null) c.onPageFinished(v, u); if (!v.isShown() && !Setelan.web().equals("always")) WebEngine.main.postDelayed(gone, 10000); });
+        fresh(() -> { progress(100); if (c != null) c.onPageFinished(v, u); if (!v.isShown() && !Prefs.web().equals("always")) WebEngine.main.postDelayed(gone, 10000); });
     }
     /** It was loaded where nobody sees it, and nobody has shown it since. */
     private final Runnable gone = () -> { if (seen && !printing && !v.isShown() && want == null && progress == 100) see(false); };
@@ -655,13 +656,22 @@ public abstract class WebPage implements WebViewProvider, WebViewProvider.ViewDe
 
     // ---- to be seen ----
     private Bitmap shown; private final Paint soft = new Paint(Paint.FILTER_BITMAP_FLAG); private boolean casting; private int casts;
-    /** Pictures come as long as somebody looks, and no more than three before the first of them has been seen. What the browser leaves out for that comes later if nothing newer does (sendLastFrame, which browsers up to 152 do not know): otherwise a page may stay as it was a moment ago. */
+    /** Pictures come as long as somebody looks, and no more than three before the first of them has been seen. What the browser leaves out for that comes later if nothing newer does (sendLastFrame, which browsers up to 152 do not know): otherwise a page may stay as it was a moment ago. For another size it starts anew: Chrome 158 refuses that while it is still at it, so it stops first. */
     private void cast() {
         if (WebEngine.own) { place(); return; }
-        if (seen) { casting = true; int k = ++casts; firm("Page.startScreencast", o("format", "jpeg", "quality", 85, "maxWidth", Math.round(cw * ds) + 2, "maxHeight", Math.round(ch * ds) + 2, "sendLastFrame", true), () -> casting && k == casts); }
-        else if (casting) { casting = false; say("Page.stopScreencast", null, null); }
+        if (casting) { casting = false; say("Page.stopScreencast", null, null); }
+        if (seen) { casting = true; int k = ++casts; firm("Page.startScreencast", o("format", "jpeg", "quality", 85, "maxWidth", Math.round(cw * ds) + 2, "maxHeight", Math.round(ch * ds) + 2, "sendLastFrame", true), () -> casting && k == casts); expect(); }
+    }
+    /** How many pictures there were, and after how many milliseconds without one somebody asks again. For a test: so many starts bring none */
+    private int came, patience = 1000; private static final int DEAF = android.os.SystemProperties.getInt("debug.web.deaf", 0);
+    /** A start brings a picture, and so does each new page. If none comes, the browser has lost its way (Chrome 158 does that now and then when a page goes elsewhere right after the start), and only a new start helps. A page that cannot paint is asked less and less often. */
+    private void expect() {
+        int k = casts, p = came;
+        if (casting) WebEngine.main.postDelayed(() -> { if (casting && ready && k == casts && p == came && patience < 40000) { patience *= 2; Log.i("tinydroid", "web: no picture yet, once more"); cast(); } }, patience);
     }
     private void picture(JSONObject a) {
+        if (casts <= DEAF) return;
+        came++; patience = 1000;
         // the runtime has put it into place, or says how big it is and waits for a place
         String[] g = a.optString("data").split(" ");
         if (g.length == 2) {
@@ -670,7 +680,6 @@ public abstract class WebPage implements WebViewProvider, WebViewProvider.ViewDe
             else {
                 // from before it got another size
                 say("Page.screencastFrameAck", o("sessionId", a.optInt("sessionId")), null);
-                say("Page.stopScreencast", null, null);
                 cast();
                 return;
             }
@@ -754,7 +763,7 @@ public abstract class WebPage implements WebViewProvider, WebViewProvider.ViewDe
     private void sorry(Canvas g, int w, int h) {
         Paint q = new Paint(1);
         float d = density(), x = w / 2f, y = h / 2f;
-        boolean off = Setelan.web().equals("off"), out = url != null && url.startsWith("http");
+        boolean off = Prefs.web().equals("off"), out = url != null && url.startsWith("http");
         q.setTextSize(14 * d); q.setColor(0xff5b6b8a); q.setTextAlign(Paint.Align.CENTER);
         g.drawText(off ? tr("Web pages are turned off in the settings") : tr("Web pages can't be shown here"), x, y - 34 * d, q);
         q.setTextSize(12 * d);
@@ -785,11 +794,12 @@ public abstract class WebPage implements WebViewProvider, WebViewProvider.ViewDe
         return true;
     }
     private void finger(MotionEvent e, WebEngine.Done d) {
-        int a = e.getActionMasked();
+        int a = e.getActionMasked(), one = a == 6 ? e.getActionIndex() : -1;
         String t = a == 0 || a == 5 ? "touchStart" : a == 2 ? "touchMove" : a == 1 || a == 6 ? "touchEnd" : a == 3 ? "touchCancel" : null;
         if (t == null) return;
         JSONArray l = new JSONArray();
-        if (a == 0 || a == 5 || a == 2) for (int i = 0; i < e.getPointerCount(); i++) l.put(o("x", (double) (e.getX(i) / ds), "y", (double) (e.getY(i) / ds - base), "id", e.getPointerId(i)));
+        // ("touchEnd" with one finger is the end of that one, whatever the description of it says, and with none that of all)
+        if (a != 1 && a != 3) for (int i = 0; i < e.getPointerCount(); i++) if (one < 0 || i == one) l.put(o("x", (double) (e.getX(i) / ds), "y", (double) (e.getY(i) / ds - base), "id", e.getPointerId(i)));
         say("Input.dispatchTouchEvent", o("type", t, "touchPoints", l), d);
     }
     public boolean onGenericMotionEvent(MotionEvent e) {

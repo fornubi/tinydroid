@@ -24,12 +24,15 @@ pub unsafe fn back<T: FromRawSocket>(s: &str) -> Option<T> { Some(T::from_raw_so
 pub struct Serve { l: TcpListener, c: Option<Client>, pub data: String, pub open: Option<String> }
 /// A file on its way in: what is there so far, where it goes, and how many bytes are missing
 struct Gift { f: std::fs::File, part: String, dir: String, name: String, left: u64 }
-/// `busy`: so many parts of the picture are on their way to the window; `new`: it has not got any yet
-struct Client { gift: Option<Gift>, s: TcpStream, up: bool, sound: bool, inp: Vec<u8>, out: Vec<u8>, busy: u32, new: bool }
+/// `busy`: so many parts of the picture are on their way to the window; `new`: it has not got any yet; `held`: the keys that are down there;
+/// `long`: what has come of a message that is in pieces
+struct Client { long: (u8, Vec<u8>), gift: Option<Gift>, s: TcpStream, up: bool, sound: bool, inp: Vec<u8>, out: Vec<u8>, busy: u32, new: bool, held: Vec<i32> }
+/// So long can a message from the page be. Files come in pieces of 32 KiB, so this is for texts.
+const MOST: usize = 16 << 20;
 fn sha1(d: &[u8]) -> Vec<u8> { let mut h = tinydroid_core::crypto::Hash::new(tinydroid_core::crypto::SHA1); h.update(d); h.finish() }
 fn b64(d: &[u8]) -> String { let a = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; d.chunks(3).map(|c| { let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32; (0..4).map(|i| if i <= c.len() { a[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' }).collect::<String>() }).collect() }
 impl Client {
-    fn new(s: TcpStream, up: bool) -> Client { let _ = s.set_nonblocking(true); let _ = s.set_nodelay(true); Client { gift: None, s, up, sound: false, inp: vec![], out: vec![], busy: 0, new: true } }
+    fn new(s: TcpStream, up: bool) -> Client { let _ = s.set_nonblocking(true); let _ = s.set_nodelay(true); Client { long: (0, vec![]), gift: None, s, up, sound: false, inp: vec![], out: vec![], busy: 0, new: true, held: vec![] } }
     fn send(&mut self, op: u8, d: &[u8]) { self.piece(op, d, true) }
     /// A message can come in pieces: the first one says what it is, the others are 0.
     fn piece(&mut self, op: u8, d: &[u8], last: bool) {
@@ -65,15 +68,27 @@ impl Client {
         }
         true
     }
+    /// The next message that is there as a whole. A browser may send a long one in pieces: the first says what it is, the others say 0, and the last one has the bit 0x80.
     fn next(&mut self) -> Option<(u8, Vec<u8>)> {
-        let b = &self.inp;
-        if b.len() < 6 { return None; }
-        let (n, h) = match b[1] & 127 { 126 => (u16::from_be_bytes([b[2], b[3]]) as usize, 4), 127 => return None, n => (n as usize, 2) };
-        if b[1] & 128 == 0 || b.len() < h + 4 + n { return None; }
-        let k: [u8; 4] = b[h..h + 4].try_into().unwrap();
-        let r = (b[0] & 15, b[h + 4..h + 4 + n].iter().enumerate().map(|(i, x)| x ^ k[i % 4]).collect());
-        self.inp.drain(..h + 4 + n);
-        Some(r)
+        loop {
+            let b = &self.inp;
+            if b.len() < 6 { return None; }
+            let (n, h) = match b[1] & 127 { 126 => (u16::from_be_bytes([b[2], b[3]]) as u64, 4), 127 if b.len() < 14 => return None, 127 => (u64::from_be_bytes(b[2..10].try_into().unwrap()), 10), n => (n as u64, 2) };
+            // nobody writes that much: rather the connection ends than the memory
+            if n > (MOST - self.long.1.len()) as u64 { return Some((8, vec![])); }
+            let n = n as usize;
+            if b[1] & 128 == 0 || b.len() < h + 4 + n { return None; }
+            let k: [u8; 4] = b[h..h + 4].try_into().unwrap();
+            let (op, last) = (b[0] & 15, b[0] & 128 != 0);
+            let d: Vec<u8> = b[h + 4..h + 4 + n].iter().enumerate().map(|(i, x)| x ^ k[i % 4]).collect();
+            self.inp.drain(..h + 4 + n);
+            // a long text is rare, its room is not kept
+            if self.inp.is_empty() && self.inp.capacity() > 64 << 10 { self.inp = vec![]; }
+            // such as the end of the connection: that may come between two pieces
+            if op >= 8 { return Some((op, d)); }
+            if op != 0 { self.long = (op, d); } else { self.long.1.extend(d); }
+            if last { return Some(std::mem::take(&mut self.long)); }
+        }
     }
 }
 impl Gift {
@@ -118,6 +133,8 @@ impl Serve {
     pub fn hear(&mut self, pcm: &[i16]) {
         if let Some(c) = &mut self.c { if c.out.len() < 400_000 { let mut o = vec![0u8; 4]; o.extend(pcm.iter().flat_map(|v| v.to_le_bytes())); c.send(2, &o); c.flow(); } }
     }
+    /// The page is gone, or another one takes its place: nobody says any more that a key comes up there.
+    fn part(&mut self, m: &mut Machine) { for k in self.c.take().map_or(vec![], |c| c.held) { m.key(1, k, 0); } }
     /// Input in, pixels out.
     pub fn pump(&mut self, m: &mut Machine) {
         while crate::os::sock::knock(raw(&self.l)) {
@@ -125,10 +142,11 @@ impl Serve {
             // a page load is answered at once and does not take the window away
             let mut n = Client::new(s, false);
             for _ in 0..200 { if !n.flow() { break; } if !n.up && !n.hello() { break; } if n.up || n.out.is_empty() && n.inp.is_empty() && { std::thread::sleep(std::time::Duration::from_millis(1)); false } { break; } }
-            if n.up { self.c = Some(n); }
+            if n.up { self.part(m); self.c = Some(n); }
         }
         let c = match &mut self.c { Some(c) => c, None => return };
-        if std::mem::take(&mut c.new) { c.send(1, format!("fps {}", m.vm.ext.fw.pulse.rate).as_bytes()); m.expose(IRect::new(0, 0, i32::MAX >> 1, i32::MAX >> 1)); }
+        // (it may know from an app that was there before that somebody writes)
+        if std::mem::take(&mut c.new) { c.send(1, format!("fps {}", m.vm.ext.fw.pulse.rate).as_bytes()); c.send(1, format!("typing {}", m.vm.ext.fw.keymap.typing as i32).as_bytes()); m.expose(IRect::new(0, 0, i32::MAX >> 1, i32::MAX >> 1)); }
         let mut ok = c.flow();
         while let Some((op, d)) = c.next() {
             if op == 8 { ok = false; break; }
@@ -144,9 +162,9 @@ impl Serve {
             match (w[0], v.len()) {
                 ("file", _) => { let (n, name) = w.get(1).and_then(|x| x.split_once(' ')).unwrap_or(("", "")); c.gift = n.parse().ok().and_then(|n| Gift::new(&self.data, n, name)); }
                 ("done", _) => { let r = c.gift.take().and_then(|g| g.done()); match r { Some((n, true)) => self.open = Some(format!("/data/app/{n}")), r => { tinydroid_core::fw::sysui::toast(&mut m.vm, &r.map_or(tr!("The file can't be copied").into(), |x| tr!("Copied to Downloads: {0}", x.0)), 5000); } } }
-                ("ok", _) => c.busy = c.busy.saturating_sub(1), ("sound", _) => c.sound = true, ("turn", _) => m.turn(""), ("meter", _) => m.tell("Ltinydroid/Setelan;", "meter(Ljava/lang/String;)V", ""), ("fps", 1) => m.fps(v[0] as u32), ("t", 3) => m.touch(v[0] as i32, v[1], v[2]), ("w", 5) => m.wheel(v[0], v[1], v[2], v[3], v[4] != 0.), ("k", 3) => m.key(v[0] as i32, v[1] as i32, v[2] as i32), ("x", _) => m.text(w.get(1).unwrap_or(&"")), ("c", _) => m.compose(w.get(1).unwrap_or(&"")), _ => {} }
+                ("ok", _) => c.busy = c.busy.saturating_sub(1), ("sound", _) => c.sound = true, ("turn", _) => m.turn(""), ("meter", _) => m.tell("Ltinydroid/Prefs;", "meter(Ljava/lang/String;)V", ""), ("fps", 1) => m.fps(v[0] as u32), ("t", 3) => m.touch(v[0] as i32, v[1], v[2]), ("w", 5) => m.wheel(v[0], v[1], v[2], v[3], v[4] != 0.), ("k", 3) => { let k = v[1] as i32; c.held.retain(|h| *h != k); if v[0] == 0. { c.held.push(k); } m.key(v[0] as i32, k, v[2] as i32); } ("x", _) => m.text(w.get(1).unwrap_or(&"")), ("c", _) => m.compose(w.get(1).unwrap_or(&"")), _ => {} }
         }
-        if !ok { self.c = None; }
+        if !ok { self.part(m); }
     }
     /// One picture on its way at a time: a slow window skips, it does not lag. Nobody there: nothing is drawn.
     pub fn ready(&self) -> bool { self.c.as_ref().map_or(false, |c| c.up && c.busy == 0 && !c.new && c.out.is_empty()) }
@@ -176,5 +194,54 @@ impl Serve {
         // what the system does not take at once would have to stay here: rather wait a moment
         for _ in 0..50 { if !c.flow() || c.out.len() < 128 << 10 { break; } crate::os::sock::wait(&[(raw(&c.s), true)], 4_000_000); }
         if c.out.is_empty() { c.out = vec![]; }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn client() -> Client { let l = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap(); Client::new(TcpStream::connect(l.local_addr().unwrap()).unwrap(), true) }
+    /// A piece of a message as a browser sends it
+    fn piece(op: u8, last: bool, d: &[u8]) -> Vec<u8> {
+        let mut o = vec![if last { 0x80 } else { 0 } | op];
+        match d.len() { n if n < 126 => o.push(0x80 | n as u8), n if n < 65536 => { o.push(0xfe); o.extend((n as u16).to_be_bytes()); } n => { o.push(0xff); o.extend((n as u64).to_be_bytes()); } }
+        let k = [7u8, 1, 200, 90];
+        o.extend(k);
+        o.extend(d.iter().enumerate().map(|(i, x)| x ^ k[i % 4]));
+        o
+    }
+    #[test]
+    fn long_messages() {
+        let mut c = client();
+        for n in [0, 125, 126, 65535, 65536, 300_000] {
+            let d: Vec<u8> = (0..n).map(|i| (i % 251) as u8).collect();
+            let m = piece(1, true, &d);
+            // nothing before all of it is there, and what comes behind it is read as well
+            for e in [1, 5, 9, 13, m.len() - 1] { if e < m.len() { c.inp = m[..e].to_vec(); assert!(c.next().is_none(), "{n} {e}"); } }
+            c.inp = [m, piece(1, true, b"ok")].concat();
+            assert!(c.next() == Some((1, d)), "{n}");
+            assert_eq!(c.next(), Some((1, b"ok".to_vec())));
+            assert_eq!(c.next(), None);
+        }
+        assert!(c.inp.capacity() <= 64 << 10);
+    }
+    #[test]
+    fn messages_in_pieces() {
+        let mut c = client();
+        c.inp = [piece(1, false, b"x one "), piece(0, false, b"two "), piece(9, true, b"?"), piece(0, true, b"three"), piece(2, true, b"z")].concat();
+        assert_eq!(c.next(), Some((9, b"?".to_vec())));
+        assert_eq!(c.next(), Some((1, b"x one two three".to_vec())));
+        assert_eq!(c.next(), Some((2, b"z".to_vec())));
+        assert_eq!(c.next(), None);
+    }
+    #[test]
+    fn too_long() {
+        // in one, and with what came before
+        for before in [0, MOST] {
+            let mut c = client();
+            c.long = (1, vec![0; before]);
+            c.inp = [&[0x80, 0xff][..], &(if before == 0 { u64::MAX } else { 1 }).to_be_bytes(), &[0; 4]].concat();
+            assert_eq!(c.next(), Some((8, vec![])));
+        }
     }
 }

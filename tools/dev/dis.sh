@@ -5,7 +5,7 @@ case $C in L*\;) D=$C;; *) D="L$(echo $C | tr . /);";; esac
 F=$(grep -F -- "$D " $L | awk -v d="$D" '$1==d{print $2; exit}')
 [ -z "$F" ] && { echo "class $D not found"; exit 1; }
 O=/tmp/dump-$(basename $(dirname $F))-$(basename $F).txt
-X=${ALAT:-$HOME/tinydroid-alat}/android-15/dexdump; [ -x $X ] || X=$(command -v dexdump) || { echo "no dexdump: apt install dexdump"; exit 1; }
+X=${TOOLS:-$HOME/tinydroid-tools}/android-15/dexdump; [ -x $X ] || X=$(command -v dexdump) || { echo "no dexdump: apt install dexdump"; exit 1; }
 [ -s $O ] || $X -d $F > $O 2>/dev/null
 awk -v d="$D" -v m="$M" '
 /^Class #/ {inc=0}

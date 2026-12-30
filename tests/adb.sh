@@ -1,8 +1,8 @@
 #!/bin/bash
 # adb.sh <tinydroid binary> <image>: drive Tinydroid with Google's own adb client. ADB=<client>, APPS=<folder with F-Droid APKs>
 # RUN=<command that starts the binary with --data D and more arguments> replaces the plain start, for Wine
-BIN=$(realpath "$1"); IMG=$(realpath "$2"); ADB=${ADB:-${ALAT:-$HOME/tinydroid-alat}/platform-tools/adb}; APPS=${APPS:-${ALAT:-$HOME/tinydroid-alat}/fdroid}
-cd "$(dirname "$0")/.."; export ALAT=${ALAT:-$HOME/tinydroid-alat}
+BIN=$(realpath "$1"); IMG=$(realpath "$2"); ADB=${ADB:-${TOOLS:-$HOME/tinydroid-tools}/platform-tools/adb}; APPS=${APPS:-${TOOLS:-$HOME/tinydroid-tools}/fdroid}
+cd "$(dirname "$0")/.."; export TOOLS=${TOOLS:-$HOME/tinydroid-tools}
 export ANDROID_ADB_SERVER_PORT=${ANDROID_ADB_SERVER_PORT:-15037} HOME=${ADBHOME:-/tmp/adbhome} ANDROID_ADB_LOG_PATH=${ADBHOME:-/tmp/adbhome}/log
 mkdir -p $HOME
 P=${PORT:-6200}; D=$(mktemp -d); N=0; F=0
@@ -80,12 +80,12 @@ is "folder is the same" "" diff -r $D/dir/sub $D/dir2/sub
 like "ls over sync" " dir$" a ls /sdcard/
 like "push to a place that is read-only" "Read-only file system" a push $D/dir/one /system/x
 # what the system keeps is nobody's business, not even that of a shell
-echo rahasia > $D/data/data/system/app-accounts
+echo secret > $D/data/data/system/app-accounts
 like "accounts: cat" "Permission denied" a shell "cat /data/system/app-accounts"
 like "accounts: pull" "Permission denied" a pull /data/system/app-accounts $D/app-accounts
 like "accounts: ls" "Permission denied" a shell "ls -a /data/system"
 like "accounts: another place" "Permission denied" a shell "mv /data/system /data/local/tmp/s"
-is "accounts: still there" "rahasia" cat $D/data/data/system/app-accounts; rm $D/data/data/system/app-accounts
+is "accounts: still there" "secret" cat $D/data/data/system/app-accounts; rm $D/data/data/system/app-accounts
 code "rm -r" 1 a shell "rm -r /sdcard/dir; ls /sdcard/dir"
 a shell rm /data/local/tmp/big
 # ---- apps ----
@@ -101,10 +101,10 @@ is "nobody has brought it" "package:com.tananaev.calculator  installer=null" a s
 like "nor is it said afterwards" "set-installer: not in Tinydroid" a shell pm set-installer com.tananaev.calculator org.fdroid.fdroid
 echo "no app" > $D/no.apk
 if [ -n "$PARTS" ]; then
-    like "install-multiple" "^Success" a install-multiple $PARTS/base.apk $PARTS/config.arm64_v8a.apk $PARTS/config.in.apk $PARTS/fitur.apk
-    is "all parts are there" "4" bash -c "$ADB -s localhost:$P shell pm path id.tinydroid.bagian | grep -c '^package:/data/app/id.tinydroid.bagian/.*apk'"
+    like "install-multiple" "^Success" a install-multiple $PARTS/base.apk $PARTS/config.arm64_v8a.apk $PARTS/config.in.apk $PARTS/feature.apk
+    is "all parts are there" "4" bash -c "$ADB -s localhost:$P shell pm path id.tinydroid.split | grep -c '^package:/data/app/id.tinydroid.split/.*apk'"
     like "a part alone is no app" "INSTALL_FAILED_MISSING_SPLIT" a install -r $PARTS/base.apk
-    like "uninstall takes all parts" "^Success" a uninstall id.tinydroid.bagian
+    like "uninstall takes all parts" "^Success" a uninstall id.tinydroid.split
 fi
 like "install of something else" "INSTALL_PARSE_FAILED" a install $D/no.apk
 like "resolve-activity" "^com.tananaev.calculator/" a shell cmd package resolve-activity --brief com.tananaev.calculator
@@ -147,9 +147,9 @@ a shell cmd window set-user-rotation lock 0; sleep 1
 like "turned back" "mCurrentRotation=ROTATION_0" a shell dumpsys window
 like "settings" "^128$" a shell settings get system screen_brightness
 # ---- settings, what apps may do, what providers have, what is on the screen ----
-is "settings: put, get, list" "7 7" a shell 'settings put global uji 7; echo $(settings get global uji) $(settings list global | sed -n s/^uji=//p)'
-is "content query" "Row: 0 name=uji, value=7" a shell "content query --uri content://settings/global --projection name:value --where \"name='uji'\""
-is "content insert and delete" "ada null" a shell 'content insert --uri content://settings/system --bind name:s:uji2 --bind value:s:ada; a=$(settings get system uji2); content delete --uri content://settings/system --where "name=\"uji2\""; echo $a $(settings get system uji2)'
+is "settings: put, get, list" "7 7" a shell 'settings put global test 7; echo $(settings get global test) $(settings list global | sed -n s/^test=//p)'
+is "content query" "Row: 0 name=test, value=7" a shell "content query --uri content://settings/global --projection name:value --where \"name='test'\""
+is "content insert and delete" "there null" a shell 'content insert --uri content://settings/system --bind name:s:test2 --bind value:s:there; a=$(settings get system test2); content delete --uri content://settings/system --where "name=\"test2\""; echo $a $(settings get system test2)'
 is "appops" "CAMERA: ignore" a shell 'appops set com.tananaev.calculator CAMERA ignore; appops get com.tananaev.calculator CAMERA'
 like "dumpsys dbinfo" "^Applications Database Info:|^\*\* Database info" a shell dumpsys dbinfo com.tananaev.calculator
 like "home" "^Starting: " a shell am start -a android.intent.action.MAIN -c android.intent.category.HOME
@@ -162,14 +162,14 @@ like "uninstall" "^Success" a uninstall org.billthefarmer.editor
 for i in $(seq 40); do [ "$(a shell pidof id.tinydroid.home 2> /dev/null)" = 4321 ] && break; sleep 0.5; done
 is "gone" "" a shell "pm list packages org.billthefarmer; ls -d /data/user/0/org.billthefarmer.editor 2> /dev/null"
 like "uninstall of what is not there" "Failure" a uninstall org.nothing
-is "settings stay" "7 Deleted 1 rows null" a shell 'echo $(settings get global uji) $(settings delete global uji) $(settings get global uji)'
+is "settings stay" "7 Deleted 1 rows null" a shell 'echo $(settings get global test) $(settings delete global test) $(settings get global test)'
 is "appops stay" "CAMERA: ignore Reset all modes for: user 0, package com.tananaev.calculator No operations. Default mode: allow" a shell 'echo $(appops get com.tananaev.calculator CAMERA) $(appops reset com.tananaev.calculator; appops get com.tananaev.calculator CAMERA)'
 # ---- apps that are tested from outside ----
-for x in suite luar; do [ -f target/$x.apk ] && [ -z "$(find tests/$x tests/apk.sh -newer target/$x.apk -type f)" ] || bash tests/apk.sh tests/$x target/$x.apk > /dev/null; a install target/$x.apk > /dev/null; done
-is "pm list instrumentation" "instrumentation:id.tinydroid.luar/id.tinydroid.luar.Luar (target=id.tinydroid.suite) instrumentation:id.tinydroid.suite/id.tinydroid.suite.Uji (target=id.tinydroid.suite)" bash -c "$ADB -s localhost:$P shell pm list instrumentation | sort | xargs -d '\n'"
-like "am instrument of what is not there" "INSTRUMENTATION_FAILED: id.tinydroid.suite/id.tinydroid.suite.Nihil" a shell am instrument -w id.tinydroid.suite/.Nihil
-LINES_=40 like "am instrument: fingers, keys, eyes, a shell" "^6 ok, 0 failed" a shell am instrument -w -e kata "'satu dua'" id.tinydroid.suite/.Uji
-like "am instrument: tests in an app of their own" "^INSTRUMENTATION_RESULT: hasil=id.tinydroid.luar looks at id.tinydroid.suite.Uji.Layar of id.tinydroid.suite, own class true, own archive true, archives apart true" a shell am instrument -w -r id.tinydroid.luar
+for x in suite outside; do [ -f target/$x.apk ] && [ -z "$(find tests/$x tests/apk.sh -newer target/$x.apk -type f)" ] || bash tests/apk.sh tests/$x target/$x.apk > /dev/null; a install target/$x.apk > /dev/null; done
+is "pm list instrumentation" "instrumentation:id.tinydroid.outside/id.tinydroid.outside.Outside (target=id.tinydroid.suite) instrumentation:id.tinydroid.suite/id.tinydroid.suite.Instrument (target=id.tinydroid.suite)" bash -c "$ADB -s localhost:$P shell pm list instrumentation | sort | xargs -d '\n'"
+like "am instrument of what is not there" "INSTRUMENTATION_FAILED: id.tinydroid.suite/id.tinydroid.suite.Nothing" a shell am instrument -w id.tinydroid.suite/.Nothing
+LINES_=40 like "am instrument: fingers, keys, eyes, a shell" "^6 ok, 0 failed" a shell am instrument -w -e word "'one two'" id.tinydroid.suite/.Instrument
+like "am instrument: tests in an app of their own" "^INSTRUMENTATION_RESULT: results=id.tinydroid.outside looks at id.tinydroid.suite.Instrument.Screen of id.tinydroid.suite, own class true, own archive true, archives apart true" a shell am instrument -w -r id.tinydroid.outside
 opened id.tinydroid.home
 is "home after the tests" "4321" a shell pidof id.tinydroid.home
 is "half a message while the app changes" "4321 4321 4321 ended" python3 -I tests/adb.py halves $P
@@ -181,12 +181,12 @@ is "unroot" "adbd not running as root" a unroot
 is "who a shell is" "2000 shell shell u:r:shell:s0" a shell 'echo $(id -u) $(whoami) $USER $(id -Z)'
 like "su" "/system/bin/sh: su: inaccessible or not found" a shell 'su -c id'
 like "stop needs root" "must be root" a shell stop
-is "setprop" "satu  dua" a shell "setprop debug.coba 'nol'; setprop debug.coba 'satu  dua'; setprop persist.log.coba tiga; getprop debug.coba"
-like "setprop of what never changes" "failed to set property" a shell setprop ro.product.model lain
+is "setprop" "one  two" a shell "setprop debug.attempt 'zero'; setprop debug.attempt 'one  two'; setprop persist.log.attempt three; getprop debug.attempt"
+like "setprop of what never changes" "failed to set property" a shell setprop ro.product.model other
 like "setprop of what is not the shell's" "failed to set property" a shell setprop gsm.operator.numeric 51010
 like "setprop of a name that is none" "invalid character" a shell "setprop 'a b' c"
 a shell am start -n "$(a shell cmd package resolve-activity --brief com.tananaev.calculator | tail -1)" > /dev/null; opened com.tananaev.calculator
-is "what was set stays in the next app" "satu dua tiga" a shell 'echo $(getprop debug.coba) $(getprop persist.log.coba)'
+is "what was set stays in the next app" "one two three" a shell 'echo $(getprop debug.attempt) $(getprop persist.log.attempt)'
 # ---- a big file must not take memory ----
 if [ -z "$RUN" ]; then
     # a small one goes first: a device at rest has given back the pages of files that any transfer needs, and they are not what this is about
@@ -204,7 +204,7 @@ like "still there" "localhost:$P[[:space:]]+device" $ADB devices
 if [ -z "$RUN" ]; then
     kill $M; wait $M 2> /dev/null; go
     for i in $(seq 60); do $ADB connect localhost:$P 2> /dev/null | grep -q "connected to" && [ "$(a shell pidof id.tinydroid.home 2> /dev/null)" = 4321 ] && break; sleep 0.3; done
-    is "what begins with persist. stays, and the rest does not" "[] [tiga]" a shell 'echo "[$(getprop debug.coba)] [$(getprop persist.log.coba)]"'
+    is "what begins with persist. stays, and the rest does not" "[] [three]" a shell 'echo "[$(getprop debug.attempt)] [$(getprop persist.log.attempt)]"'
 fi
 $ADB disconnect localhost:$P > /dev/null; [ -n "$KEEP" ] || $ADB kill-server
 kill $M 2> /dev/null; wait $M 2> /dev/null

@@ -39,7 +39,7 @@ delete the folder.
 If something goes wrong
 - The log is storage\tinydroid.log. It can contain names of apps and addresses
   of web pages.
-- Periksa.cmd tries all parts on this computer in about two minutes and writes
+- Check.cmd tries all parts on this computer in about two minutes and writes
   storage\check.txt. That file contains no personal data. It needs the file
   tinydroid-v...-check.zip from the download page, unpacked into this folder.
 - If a game has a wrong picture, let the processor draw OpenGL (in Settings).
@@ -48,7 +48,7 @@ If something goes wrong
 
 All options: tinydroid.exe --help
 More: https://github.com/zhinea/tinydroid
-Free for personal use. Business use needs a paid license: fadla@biome.id
+Free for personal use and for developers who work alone. Use by a company needs a paid license: fadla@biome.id
 Licences: LICENSE.txt, NOTICE.txt and image\NOTICE.txt
 
 Android is a trademark of Google LLC. Tinydroid is an independent project and
@@ -98,7 +98,7 @@ Tinydroid, hapus foldernya.
 Kalau ada masalah
 - Catatannya ada di storage\tinydroid.log. Isinya bisa memuat nama aplikasi dan
   alamat halaman web.
-- Periksa.cmd mencoba semua bagian di komputer ini dalam kira-kira dua menit
+- Check.cmd mencoba semua bagian di komputer ini dalam kira-kira dua menit
   dan menulis storage\check.txt. Tidak ada data pribadi di dalamnya. Untuk itu
   perlu tinydroid-v...-check.zip dari halaman unduhan, diekstrak ke folder ini.
 - Kalau gambar game salah, biarkan prosesor yang menggambar OpenGL (di

@@ -1,4 +1,4 @@
-//! Made by tools/dev/kemas-bytes.rs from the memory of 5 apps. What was packed with others cannot be read with these.
+//! Made by tools/dev/pack-bytes.rs from the memory of 5 apps. What was packed with others cannot be read with these.
 /// The combinations that have a byte (`bytes::token`), the most useful ones first: without a dictionary, and with one
 pub static SETS: [[u32; 256]; 2] = [
     [

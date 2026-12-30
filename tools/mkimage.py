@@ -269,7 +269,7 @@ def icu_file(root):
 def world_icu(image, sysroot=None):
     """Every other language, in a file of its own beside the first one. It is mapped, so only the pages of the languages in use are ever read."""
     f = icu_file(image); dst = os.path.join(os.path.dirname(f), os.path.basename(f).replace('icudt', 'world'))
-    if not sysroot: return os.path.exists(dst) or sys.exit(f'{image} knows only English and Indonesian. For all languages: tools/mkimage.py --world {image} SYSROOT, or tools/dev/siapkan.sh, which fetches one and does that')
+    if not sysroot: return os.path.exists(dst) or sys.exit(f'{image} knows only English and Indonesian. For all languages: tools/mkimage.py --world {image} SYSROOT, or tools/dev/setup.sh, which fetches one and does that')
     h, all = icu_items(icu_file(sysroot)); keep = [x for x in all if icu_first(x[0].split('/', 1)[1], ['en', 'in']) is False]
     print(f'  icu data of other languages: {icu_write(dst, h, keep) >> 10} KiB, {len(keep)} items')
 

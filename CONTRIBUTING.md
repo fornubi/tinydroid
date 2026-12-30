@@ -45,7 +45,7 @@ For another language, copy [lang/id.txt](lang/id.txt), name the copy after the l
 What you repair gets a test that fails without the repair ([how](docs/testing.md#adding-a-test)). Before you send something:
 
     cargo build --profile quick -p tinydroid
-    tests/semua.sh
+    tests/all.sh
     cargo test --profile quick -p tinydroid-core -p tinydroid
 
 If you have changed `core` or `host`, these have to compile too:

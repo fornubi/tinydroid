@@ -4,7 +4,7 @@
 //!   itself what a node of a map or the name of a class looks like, and what lies in the dictionary is there for each page without another one being unpacked.
 //! - References to places nearby are written as how far that is (`turn`): then nodes of a list look the same.
 //!
-//! What is not a copy goes through a fixed code as well, chosen by the place in the word and the byte before. All codes are made by tools/dev/kemas-java.rs from
+//! What is not a copy goes through a fixed code as well, chosen by the place in the word and the byte before. All codes are made by tools/dev/pack-java.rs from
 //! the heaps of real apps. The rest is like in mod.rs: literals, a distance, a length, with codes that depend on what was before. Distances
 //! that are longer than what is there of the page lead into the dictionary, whose end is where the page begins.
 //!

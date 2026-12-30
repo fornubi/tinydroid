@@ -35,13 +35,13 @@ const INT: i32 = 2;
 const TERM: i32 = 15;
 
 /// Programs that a phone does not have, or that are not for apps
-pub fn hidden(n: &str) -> bool { matches!(n, "fps" | "game" | "gl" | "inti" | "web" | "putar" | "laju" | "bantuan" | "start" | "stop") }
+pub fn hidden(n: &str) -> bool { matches!(n, "fps" | "game" | "gl" | "cores" | "web" | "rotate" | "rate" | "help" | "start" | "stop") }
 /// May a program of an app do this? The answer of a phone if not: exit code and complaint.
 pub fn refused(name: &str, a: &[String]) -> Option<(i32, String)> {
     let w = |i: usize| a.get(i).map_or("", |x| x.as_str());
     let deny = |s: String| Some((255, s));
     match name {
-        "fps" | "game" | "gl" | "inti" | "web" | "putar" | "laju" | "bantuan" => Some((127, format!("/system/bin/sh: {}: inaccessible or not found\n", a[0]))),
+        "fps" | "game" | "gl" | "cores" | "web" | "rotate" | "rate" | "help" => Some((127, format!("/system/bin/sh: {}: inaccessible or not found\n", a[0]))),
         "input" | "monkey" | "uiautomator" | "svc" | "content" | "appops" | "ime" | "run-as" | "start" | "stop" => deny(format!("{name}: Permission denied\n")),
         "reboot" => Some((1, "reboot: Operation not permitted\n".into())),
         "screencap" => Some((1, "Capturing failed.\n".into())),
@@ -101,7 +101,7 @@ fn settle(vm: &mut Vm) -> bool { let l = vm.ext.files.left.take(); let any = !l.
 fn io_of(vm: &Vm, f: &Fd, out: bool) -> Io {
     match &f.borrow().kind {
         FKind::Log(p) => Io::Say(*p),
-        FKind::File(_) | FKind::Chan(..) => Io::Open(Rc::new(Held { left: vm.ext.files.left.clone(), f: Some(f.clone()) })),
+        FKind::File(_) | FKind::Mem(_) | FKind::Chan(..) => Io::Open(Rc::new(Held { left: vm.ext.files.left.clone(), f: Some(f.clone()) })),
         FKind::Pty(e) if out => Io::Tty(e.p.out.clone()),
         _ => Io::Null,
     }
@@ -134,7 +134,7 @@ pub fn launch(vm: &mut Vm, who: crate::a64::child::Who, argv: Vec<String>, env: 
     for (n, x) in more.iter().take(16) {
         let same = |y: &Fd| Rc::ptr_eq(x, y);
         let twin = f.iter().position(|y| y.as_ref().is_some_and(same)).map(|i| i as i32).or_else(|| more.iter().find(|y| same(&y.1)).map(|y| y.0).filter(|y| y != n));
-        let k = match &x.borrow().kind { _ if twin.is_some() => "", FKind::Pty(e) if !e.master => "t", FKind::Chan(Some(_), None) => "r", FKind::Chan(None, _) => "w", FKind::Chan(..) => "b", FKind::File(_) | FKind::Null => ["r", "w", "b", "b"][x.borrow().flags as usize & 3], _ => continue };
+        let k = match &x.borrow().kind { _ if twin.is_some() => "", FKind::Pty(e) if !e.master => "t", FKind::Chan(Some(_), None) => "r", FKind::Chan(None, _) => "w", FKind::Chan(..) => "b", FKind::File(_) | FKind::Mem(_) | FKind::Null => ["r", "w", "b", "b"][x.borrow().flags as usize & 3], _ => continue };
         let io = if matches!(k, "r" | "w" | "b") { io_of(vm, x, k == "w") } else { Io::Null };
         cx.0.more.borrow_mut().push((twin.map_or(format!("{n} {k}"), |t| format!("{n} {t}")), io));
     }

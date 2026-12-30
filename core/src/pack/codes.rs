@@ -1,4 +1,4 @@
-//! Made by tools/dev/kemas.rs from the memory of 20 apps. What was packed with other codes cannot be read with these.
+//! Made by tools/dev/pack.rs from the memory of 20 apps. What was packed with other codes cannot be read with these.
 use super::Model;
 pub static MODEL: Model = Model {
     ml: [0, 0, 2, 2, 3, 1, 1, 2, 2, 0, 2, 3, 3, 1, 3, 3],

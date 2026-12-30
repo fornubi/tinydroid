@@ -12,7 +12,7 @@ final class Look {
         for (String n : g.getViewRootNames()) { Log.w("views", "== " + n); tree(g.getRootView(n), 0, only); }
     }
     static void app(String pkg) { if (!pkg.equals(Pm.get().app.packageName)) Adb.open(pkg); }
-    /** Where somebody could tap in the window in front, and with an "e" where he could write: for the script command "jelajah". Another app is in front? Then this one opens again. */
+    /** Where somebody could tap in the window in front, and with an "e" where he could write: for the script command "roam". Another app is in front? Then this one opens again. */
     static void spots(String pkg) {
         if (!pkg.isEmpty() && !pkg.equals(Pm.get().app.packageName)) { Adb.open(pkg); return; }
         WindowManagerGlobal g = WindowManagerGlobal.getInstance();

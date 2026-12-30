@@ -1,6 +1,6 @@
 //! Who keeps the Java heap of an app alive, for whoever wants it smaller. A walk from the roots, the nearest objects first, so that each one belongs to what leads to
 //! it on the shortest way, and counts for that. Objects of one class below the same ones are one line, and so is a list or a tree of one class. What only a
-//! `Reference` leads to comes last. Script command `pemilik [KiB from which on something is said] [levels]`.
+//! `Reference` leads to comes last. Script command `keepers [KiB from which on something is said] [levels]`.
 use crate::heap::*;
 use crate::vm::*;
 use std::collections::HashMap;

@@ -1,1 +1,1 @@
-window.dariAset=7
+window.fromAssets=7

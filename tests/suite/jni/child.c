@@ -16,24 +16,24 @@ static void bell(int s) { rang++; }
 static int all(int fd, char *b, int n) { int k = 0, r; while (k < n - 1 && (r = read(fd, b + k, n - 1 - k)) > 0) k += r; b[k] = 0; return k; }
 /** Reads until this has come. */
 static int come(int fd, char *b, int n, const char *what) { int k = 0; b[0] = 0; while (k < n - 1 && !strstr(b, what)) { int r = read(fd, b + k, n - 1 - k); if (r <= 0) return 0; k += r; b[k] = 0; } return 1; }
-static char *mine[] = { "SATU=lima", 0 }; static volatile int own;
+static char *mine[] = { "ONE=five", 0 }; static volatile int own;
 static void tidy(void *x) { ++*(int *)x; }
 static int children(void) {
     int n = 0, p[2], s = 0, pid; char b[512], here[256]; volatile int kept = 7; struct action a = { 0, bell }, was;
     getcwd(here, sizeof here); int me = getpid(); rang = 0; sigaction(17, &a, &was);
     // the usual way: a pipe, another folder and environment; what the child does to its variables, descriptors and handlers is nothing to the parent
     pipe(p); pid = fork();
-    if (pid == 0) { kept = 8; struct action no = { 0, (void (*)(int))0 }; sigaction(17, &no, 0); setsid(); dup2(p[1], 1); close(p[0]); close(p[1]); chdir("/system"); char *av[] = { "sh", "-c", "pwd; echo $SATU; exit 3", 0 }, *ev[] = { "SATU=dua tiga", 0 }; execve("/system/bin/sh", av, ev); _exit(127); }
+    if (pid == 0) { kept = 8; struct action no = { 0, (void (*)(int))0 }; sigaction(17, &no, 0); setsid(); dup2(p[1], 1); close(p[0]); close(p[1]); chdir("/system"); char *av[] = { "sh", "-c", "pwd; echo $ONE; exit 3", 0 }, *ev[] = { "ONE=two three", 0 }; execve("/system/bin/sh", av, ev); _exit(127); }
     OK(pid > 0 && kept == 7 && getpid() == me); close(p[1]);
-    all(p[0], b, sizeof b); close(p[0]); OK(!strcmp(b, "/system\ndua tiga\n")); getcwd(b, sizeof b); OK(!strcmp(b, here));
+    all(p[0], b, sizeof b); close(p[0]); OK(!strcmp(b, "/system\ntwo three\n")); getcwd(b, sizeof b); OK(!strcmp(b, here));
     OK(waitpid(pid, &s, 0) == pid && s == 3 << 8); OK(waitpid(pid, &s, 0) == -1 && *__errno() == 10);
     for (int i = 0; i < 5000 && !rang; i++) usleep(1000); OK(rang == 1);
     // a program that is not there, and a child that is none
-    pid = fork(); if (pid == 0) { execlp("tidak-ada", "tidak-ada", (char *)0); _exit(*__errno() == 2 ? 44 : 1); } OK(waitpid(-1, &s, 0) == pid && s == 44 << 8);
+    pid = fork(); if (pid == 0) { execlp("not-there", "not-there", (char *)0); _exit(*__errno() == 2 ? 44 : 1); } OK(waitpid(-1, &s, 0) == pid && s == 44 << 8);
     pid = vfork(); if (pid == 0) _exit(5); OK(waitpid(pid, &s, 0) == pid && s == 5 << 8);
     // what is left for the end of the app is not done at the end of a child, but what the child has printed comes out
-    volatile int *done = calloc(1, 4); __cxa_atexit(tidy, (void *)done, 0); pipe(p); pid = fork(); if (pid == 0) { dup2(p[1], 1); execlp("tidak-ada", "tidak-ada", (char *)0); printf("tidak ada"); exit(45); }
-    close(p[1]); all(p[0], b, sizeof b); close(p[0]); OK(waitpid(pid, &s, 0) == pid && s == 45 << 8); OK(!*done && !strcmp(b, "tidak ada"));
+    volatile int *done = calloc(1, 4); __cxa_atexit(tidy, (void *)done, 0); pipe(p); pid = fork(); if (pid == 0) { dup2(p[1], 1); execlp("not-there", "not-there", (char *)0); printf("not there"); exit(45); }
+    close(p[1]); all(p[0], b, sizeof b); close(p[0]); OK(waitpid(pid, &s, 0) == pid && s == 45 << 8); OK(!*done && !strcmp(b, "not there"));
     pid = fork(); if (pid == 0) abort(); OK(waitpid(pid, &s, 0) == pid && s == 6);
     // one that goes on until somebody ends it
     pid = fork(); if (pid == 0) { execlp("sleep", "sleep", "100", (char *)0); _exit(127); }
@@ -41,9 +41,9 @@ static int children(void) {
     // a child that wants to live beside its parent: there is none, and the parent hears so
     kept = 9; pid = fork(); if (pid == 0) { kept = 10; ptrace(0); usleep(1000); _exit(0); } OK(pid == -1 && *__errno() == 11 && kept == 9);
     // variables, also those of libc, stay as they were
-    own = 5; char **e = environ; pid = fork(); if (pid == 0) { own = 6; environ = mine; execlp("sh", "sh", "-c", "[ $SATU = lima ]", (char *)0); _exit(1); } OK(waitpid(pid, &s, 0) == pid && s == 0 && environ == e && own == 5);
+    own = 5; char **e = environ; pid = fork(); if (pid == 0) { own = 6; environ = mine; execlp("sh", "sh", "-c", "[ $ONE = five ]", (char *)0); _exit(1); } OK(waitpid(pid, &s, 0) == pid && s == 0 && environ == e && own == 5);
     // what libc makes of it
-    OK(system("exit 6") == 6 << 8); void *f = popen("echo satu; echo dua", "r"); OK(f && fgets(b, sizeof b, f) && !strcmp(b, "satu\n") && fgets(b, sizeof b, f) && !strcmp(b, "dua\n")); OK(pclose(f) == 0);
+    OK(system("exit 6") == 6 << 8); void *f = popen("echo one; echo two", "r"); OK(f && fgets(b, sizeof b, f) && !strcmp(b, "one\n") && fgets(b, sizeof b, f) && !strcmp(b, "two\n")); OK(pclose(f) == 0);
     char *av[] = { "true", 0 }; OK(posix_spawnp(&pid, "true", 0, 0, av, environ) == 0 && waitpid(pid, &s, 0) == pid && s == 0);
     sigaction(17, &was, 0);
     return n;
@@ -65,7 +65,7 @@ static volatile int have; static void *second(void *x) { int r = flock((int)(lon
 int Java_id_tinydroid_suite_Parts_files(void *env, void *cls, int a, int b) {
     int n = 0; struct time t[2] = { { 1000, 0 }, { 1500000000, 250000000 } }; long h; void *r; OK(futimens(a, t) == 0);
     OK(flock(a, 2) == 0); OK(flock(b, 2 | 4) == -1 && *__errno() == 11); OK(flock(a, 1) == 0 && flock(b, 1 | 4) == 0); OK(flock(a, 2 | 4) == -1); OK(flock(b, 8) == 0 && flock(a, 2 | 4) == 0);
-    have = 0; pthread_create(&h, 0, second, (void *)(long)b); usleep(20000); OK(!have); flock(a, 8); pthread_join(h, &r); OK(have && r == 0); OK(utimensat(-100, "/tidak/ada", t, 0) == -1 && *__errno() == 2);
+    have = 0; pthread_create(&h, 0, second, (void *)(long)b); usleep(20000); OK(!have); flock(a, 8); pthread_join(h, &r); OK(have && r == 0); OK(utimensat(-100, "/not/there", t, 0) == -1 && *__errno() == 2);
     return n;
 }
 static void *worker(void *x) { return (void *)(long)children(); }
@@ -77,9 +77,9 @@ static char *prog(void) {
 /** A program of the app: its output, its exit code */
 int Java_id_tinydroid_suite_Parts_program(void *env, void *cls) {
     int n = 0, p[2], q[2], s; char b[256], *dir = prog(); OK(dir[0]);
-    pipe(p); pipe(q); int pid = fork(); if (pid == 0) { dup2(p[0], 0); dup2(q[1], 1); close(p[0]); close(p[1]); close(q[0]); close(q[1]); char *av[] = { dir, "salin", 0 }; execve(dir, av, environ); _exit(127); }
+    pipe(p); pipe(q); int pid = fork(); if (pid == 0) { dup2(p[0], 0); dup2(q[1], 1); close(p[0]); close(p[1]); close(q[0]); close(q[1]); char *av[] = { dir, "copy", 0 }; execve(dir, av, environ); _exit(127); }
     close(p[0]); close(q[1]); write(p[1], "halo", 4); close(p[1]); OK(all(q[0], b, sizeof b) == 4 && !memcmp(b, "i`mn", 4)); close(q[0]); OK(waitpid(pid, &s, 0) == pid && s == 0);
-    pid = fork(); if (pid == 0) { char *av[] = { dir, "lagi", 0 }; execve(dir, av, environ); _exit(127); } OK(waitpid(pid, &s, 0) == pid && s == 5 << 8);
+    pid = fork(); if (pid == 0) { char *av[] = { dir, "again", 0 }; execve(dir, av, environ); _exit(127); } OK(waitpid(pid, &s, 0) == pid && s == 5 << 8);
     return n;
 }
 int Java_id_tinydroid_suite_Parts_terminal(void *env, void *cls) {
@@ -94,7 +94,7 @@ int Java_id_tinydroid_suite_Parts_terminal(void *env, void *cls) {
     write(m, "sleep 50\r", 9); usleep(50000); write(m, "\x03", 1); OK(come(m, b, sizeof b, "^C")); write(m, "exit 9\r", 7); OK(waitpid(pid, &s, 0) == pid && s == 9 << 8);
     while (read(m, b, sizeof b) > 0) { } OK(*__errno() == 5); close(m);
     // a program of the app in it, and one that this starts: a line, a key by itself, Ctrl-C, and the window gets another size
-    m = posix_openpt(2); ptsname_r(m, name, sizeof name); ioctl(m, 0x5414, &z); pid = fork(); if (pid == 0) { setsid(); k = open(name, 2); for (int i = 0; i < 3; i++) dup2(k, i); close(k); close(m); char *av[] = { prog(), "layar", "dua", 0 }; execve(av[0], av, environ); _exit(127); }
+    m = posix_openpt(2); ptsname_r(m, name, sizeof name); ioctl(m, 0x5414, &z); pid = fork(); if (pid == 0) { setsid(); k = open(name, 2); for (int i = 0; i < 3; i++) dup2(k, i); close(k); close(m); char *av[] = { prog(), "layar", "two", 0 }; execve(av[0], av, environ); _exit(127); }
     OK(come(m, b, sizeof b, "<1 25 80>\r\n")); write(m, "abc\x7f\r", 5); OK(come(m, b, sizeof b, "key?\r\n") && strstr(b, "[ab]")); write(m, "x", 1); OK(come(m, b, sizeof b, "<1 25 80>\r\n") && strstr(b, "(1 x)"));
     write(m, "cd\r", 3); OK(come(m, b, sizeof b, "wait\r\n") && strstr(b, "[cd]")); write(m, "\x03", 1); OK(come(m, b, sizeof b, "wait\r\n") && strstr(b, "rang 2 80") && strstr(b, "own 3")); z.cols = 100; ioctl(m, 0x5414, &z); OK(come(m, b, sizeof b, "rang 28 100")); OK(waitpid(pid, &s, 0) == pid && s == 3 << 8); close(m);
     // the window closes, and the program in it hears so

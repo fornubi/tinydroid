@@ -57,7 +57,7 @@ public class Together extends Activity {
         void link(int i) { to[i] = r.nextInt(N); all[i >> 2].to[i & 3] = all[to[i]]; }
         /** Somebody new takes the place of an old one: everybody who refers to it has to know */
         void look(int i) {
-            Node s = all[i]; check(s.id == i && s.name.equals("node " + i), "node " + i + " is " + s.id + " " + s.name); for (int k = 0; k < 4; k++) check(s.to[k] == all[to[i * 4 + k]] && s.to[k].id == to[i * 4 + k], "dari " + i + " to " + k);
+            Node s = all[i]; check(s.id == i && s.name.equals("node " + i), "node " + i + " is " + s.id + " " + s.name); for (int k = 0; k < 4; k++) check(s.to[k] == all[to[i * 4 + k]] && s.to[k].id == to[i * 4 + k], "from " + i + " to " + k);
             if (i % 3 == 0) check(((int[]) s.data)[1] == i * 3, "array " + i); else if (i % 3 == 1) check((Integer) s.data == i, "number " + i); else check(((List<?>) s.data).get(0) == s.name, "list " + i);
             if (i % 16 == 0) check(by.get("node " + i) == s && who.get(s) == i, "map " + i);
         }

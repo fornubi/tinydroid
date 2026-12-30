@@ -348,6 +348,6 @@ mod tests {
         let d = "\u{feff}<?xml version=\"1.0\"?>\r\n<!DOCTYPE a SYSTEM \"x.dtd\" [<!ENTITY me \"aku &lt;\"> <!-- > -->]><a xmlns='u' xmlns:p='v' p:x='1&amp;2' y=\"3\n4\"><b/>é&me; &#x41;<![CDATA[<c>&]]><!--k-->\r\n<p:d>t</p:d></a><?q r s?>";
         let w = "dtd a Some(\"x.dtd\");( > ).+=u;+p=v;<u|a|a v|x|p:x=1&2 |y|y=3 4><u|b|b></b>éaku < A[<c>&](k)\n<v|d|p:d>t</p:d></a>-p;-;?q r s;";
         for n in [1, 2, 3, 7, 1000] { assert_eq!(run(d.as_bytes(), n), w, "in pieces of {n}"); }
-        for (d, e) in [("<a><b></a>", "mismatched tag"), ("<a>", "no element found"), ("", "no element found"), ("<a/><b/>", "junk after document element"), ("<a x='1' x='2'/>", "duplicate attribute"), ("<a>&nix;</a>", "undefined entity"), ("<a", "unclosed token"), ("<p:a/>", "unbound prefix"), ("teks", "syntax error")] { let r = run(d.as_bytes(), 1000); assert!(r.contains(&format!("!{e}")), "{d}: {r}"); }
+        for (d, e) in [("<a><b></a>", "mismatched tag"), ("<a>", "no element found"), ("", "no element found"), ("<a/><b/>", "junk after document element"), ("<a x='1' x='2'/>", "duplicate attribute"), ("<a>&nix;</a>", "undefined entity"), ("<a", "unclosed token"), ("<p:a/>", "unbound prefix"), ("text", "syntax error")] { let r = run(d.as_bytes(), 1000); assert!(r.contains(&format!("!{e}")), "{d}: {r}"); }
     }
 }

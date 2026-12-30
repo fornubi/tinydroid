@@ -8,9 +8,9 @@ import android.view.*;
 import android.widget.*;
 import java.util.*;
 /** Feeds with videos, as apps for short videos have them. What is seen best plays with its sound, the one after it is made ready,
- *  all others are closed. The clips are made by tests/video.sh. Extras: "adegan" 0: a list of cards, 1: pages as high as the screen; "cara" exo, surface
- *  (the same into a SurfaceView), simple (MediaPlayer); "klip": only those whose names begin with one of its letters; "beban": a photo between two cards, and so many
- *  MB of Java objects as big apps have them, half of them never needed again (Beban) */
+ *  all others are closed. The clips are made by tests/perf/video.sh. Extras: "scene" 0: a list of cards, 1: pages as high as the screen; "way" exo, surface
+ *  (the same into a SurfaceView), simple (MediaPlayer); "clip": only those whose names begin with one of its letters; "load": a photo between two cards, and so many
+ *  MB of Java objects as big apps have them, half of them never needed again (Load) */
 public class Video extends Activity {
     static final Handler main = new Handler(Looper.getMainLooper());
     static boolean surface; boolean simple, pages; List<String> clips = new ArrayList<>(); final Stat all = new Stat(); final Map<String, Stat> each = new TreeMap<>();
@@ -19,15 +19,15 @@ public class Video extends Activity {
     static volatile long beat, every;
     static long beat(long ns) { if (every == 0) return ns; long k = Math.floorDiv(ns - beat + every / 2, every); return beat + k * every - every * 8 / 10; }
     final Choreographer.FrameCallback sample = new Choreographer.FrameCallback() { public void doFrame(long t) { beat = t; Choreographer.getInstance().postFrameCallbackDelayed(this, 500); } };
-    int mb; Beban beban;
+    int mb; Load load;
     static void say(String s) { Log.i("Video", s); }
     String extra(String k, String d) { String s = getIntent().getStringExtra(k); return s == null ? d : s; }
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        String how = extra("cara", "exo"); simple = how.equals("simple"); surface = how.equals("surface"); pages = extra("adegan", "0").equals("1");
-        try { for (String s : getAssets().list("")) if (s.endsWith(".mp4") && (extra("klip", "").isEmpty() || extra("klip", "").indexOf(s.charAt(0)) >= 0)) clips.add(s); } catch (java.io.IOException e) { }
+        String how = extra("way", "exo"); simple = how.equals("simple"); surface = how.equals("surface"); pages = extra("scene", "0").equals("1");
+        try { for (String s : getAssets().list("")) if (s.endsWith(".mp4") && (extra("clip", "").isEmpty() || extra("clip", "").indexOf(s.charAt(0)) >= 0)) clips.add(s); } catch (java.io.IOException e) { }
         getWindow().setStatusBarColor(0xff000000); every = (long) (1e9 / getWindowManager().getDefaultDisplay().getRefreshRate()); Choreographer.getInstance().postFrameCallback(sample);
-        mb = Integer.parseInt(extra("beban", "0")); if (mb > 0) beban = new Beban(mb);
+        mb = Integer.parseInt(extra("load", "0")); if (mb > 0) load = new Load(mb);
         if (pages) setContentView(new Pager(this)); else { ListView l = new ListView(this); l.setBackgroundColor(0xfff0f2f5); l.setDividerHeight(16); l.setAdapter(new Cards()); l.setOnScrollListener(new AbsListView.OnScrollListener() { public void onScrollStateChanged(AbsListView v, int s) { } public void onScroll(AbsListView v, int a, int n, int t) { pick(v); } }); setContentView(l); }
         main.postDelayed(new Runnable() { public void run() { look(); main.postDelayed(this, 700); } }, 1500);
         main.postDelayed(new Runnable() { public void run() { report("so far"); main.postDelayed(this, 10000); } }, 10000);
@@ -90,7 +90,7 @@ public class Video extends Activity {
         @Override public int getViewTypeCount() { return 2; }
         @Override public int getItemViewType(int i) { return mb > 0 ? i % 2 : 0; }
         @Override public View getView(int i, View v, ViewGroup p) {
-            if (getItemViewType(i) == 1) { ImageView k = v == null ? new ImageView(Video.this) : (ImageView) v; k.setAdjustViewBounds(true); k.setImageBitmap(Beban.photo(i)); return k; }
+            if (getItemViewType(i) == 1) { ImageView k = v == null ? new ImageView(Video.this) : (ImageView) v; k.setAdjustViewBounds(true); k.setImageBitmap(Load.photo(i)); return k; }
             Cell c = v == null ? new Cell(Video.this) : (Cell) v; c.bind(mb > 0 ? i / 2 : i); return c;
         }
     }

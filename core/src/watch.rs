@@ -365,7 +365,7 @@ mod tests {
     #[test]
     fn tells_the_store_what_to_look_at() {
         let w = Watch::default();
-        *w.who.borrow_mut() = "id.uji".into();
+        *w.who.borrow_mut() = "id.test".into();
         assert_eq!(w.take(None), ["*"]);
         assert!(!w.stirred());
         let c = |p: &str| w.of(p);
@@ -379,15 +379,15 @@ mod tests {
         assert_eq!(c("/storage/emulated/0/Android/data/x/f"), None);
         // the file for those who come later has only who made what
         w.dated("/storage/emulated/0/c");
-        let made = "aid.uji\nc/storage/emulated/0/DCIM/a.jpg\ns/storage/emulated/0/b\n";
+        let made = "aid.test\nc/storage/emulated/0/DCIM/a.jpg\ns/storage/emulated/0/b\n";
         assert_eq!((w.due(1), w.due(2_000_000_001)), (false, true));
         assert_eq!(w.save().as_deref(), Some(made));
         assert_eq!((w.save(), w.due(9_000_000_000)), (None, false));
-        w.moved("/storage/emulated/0/DCIM", "/storage/emulated/0/Foto", true, false);
+        w.moved("/storage/emulated/0/DCIM", "/storage/emulated/0/Photos", true, false);
         w.removed("/storage/emulated/0/b", false);
         // before them, what an earlier process has left there
-        let l = w.take(Some(format!("aid.lama\nc/storage/emulated/0/lama\n{made}")));
-        assert_eq!(l, ["aid.lama", "c/storage/emulated/0/lama", "aid.uji", "c/storage/emulated/0/DCIM/a.jpg", "s/storage/emulated/0/b", "m/storage/emulated/0/c", "r/storage/emulated/0/DCIM\t/storage/emulated/0/Foto", "m/storage/emulated/0/b"]);
+        let l = w.take(Some(format!("aid.old\nc/storage/emulated/0/old\n{made}")));
+        assert_eq!(l, ["aid.old", "c/storage/emulated/0/old", "aid.test", "c/storage/emulated/0/DCIM/a.jpg", "s/storage/emulated/0/b", "m/storage/emulated/0/c", "r/storage/emulated/0/DCIM\t/storage/emulated/0/Photos", "m/storage/emulated/0/b"]);
         assert!(!w.stirred() && w.take(None).is_empty());
         // whoever wants to hear of it does so when it is quiet again
         assert!(!w.rings(1));
@@ -396,10 +396,10 @@ mod tests {
         assert_eq!((w.rings(200_000_000), w.rings(400_000_000), w.rings(500_000_000)), (false, true, false));
         w.take(None);
         // too much to remember
-        w.opened(1, c("/sdcard/satu"), "", true, true, false);
+        w.opened(1, c("/sdcard/one"), "", true, true, false);
         for i in 0..MANY + 5 { w.dated(&format!("/storage/emulated/0/{i}")); }
         let l = w.take(None);
-        assert_eq!((l[0].as_str(), l[2].as_str(), l.len() < 10), ("*", "c/storage/emulated/0/satu", true));
+        assert_eq!((l[0].as_str(), l[2].as_str(), l.len() < 10), ("*", "c/storage/emulated/0/one", true));
     }
     #[test]
     fn what_a_shell_sees() {

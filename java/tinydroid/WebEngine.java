@@ -39,7 +39,7 @@ final class WebEngine {
     /** Somebody has chosen: "auto" for pages that can be seen, "always" for hidden ones, too, "off" for none */
     private static int there;
     /** Can there be pages at all? */
-    static boolean able() { if (Setelan.web().equals("off")) return false; if (there == 0) there = tell("there") ? 1 : 2; return there == 1; }
+    static boolean able() { if (Prefs.web().equals("off")) return false; if (there == 0) there = tell("there") ? 1 : 2; return there == 1; }
     /** It did not work: say so once and do without until the next app. */
     static void never() { there = 2; }
     private static final Runnable end = WebEngine::quit;

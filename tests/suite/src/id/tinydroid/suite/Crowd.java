@@ -159,9 +159,9 @@ class Crowd {
         });
         // somebody is interrupted while he waits for what is read on another thread
         s.test("crowd: an interrupted thread does not forget the accounts", () -> {
-            AccountManager m = AccountManager.get(s); Account a = new Account("crowd", Rekening.TYPE); m.addAccountExplicitly(a, "x", null); forget(service("account"), "all");
-            boolean[] hit = { false }; many(1, k -> { Thread.currentThread().interrupt(); m.getAccountsByType(Rekening.TYPE); hit[0] = Thread.interrupted(); });
-            eq(hit[0], true); eq(Arrays.asList(m.getAccountsByType(Rekening.TYPE)).contains(a), true); eq(m.removeAccountExplicitly(a), true);
+            AccountManager m = AccountManager.get(s); Account a = new Account("crowd", Logins.TYPE); m.addAccountExplicitly(a, "x", null); forget(service("account"), "all");
+            boolean[] hit = { false }; many(1, k -> { Thread.currentThread().interrupt(); m.getAccountsByType(Logins.TYPE); hit[0] = Thread.interrupted(); });
+            eq(hit[0], true); eq(Arrays.asList(m.getAccountsByType(Logins.TYPE)).contains(a), true); eq(m.removeAccountExplicitly(a), true);
         });
     }
 }

@@ -2,7 +2,7 @@
 //! size. Copies of two bytes and more are found; the two last distances are remembered, which is what neighbouring rows look like,
 //! and distances that are multiples of a word are short. What is not a copy is stored as it is: pointers and hashes hardly get
 //! smaller (7.6 bits a byte). What does is how long the copies are and where they come from: copies end at the borders of words. So
-//! the codes for that depend on the place in the word and on what was before. They are fixed (codes.rs, made by tools/dev/kemas.rs
+//! the codes for that depend on the place in the word and on what was before. They are fixed (codes.rs, made by tools/dev/pack.rs
 //! from the memory of real apps): a page is too small to bring its own, and nothing has to be built before a page can be read.
 //!
 //! `press` looks for the cheapest way through up to four pages, each of which may copy from those before it. That takes a tenth of a

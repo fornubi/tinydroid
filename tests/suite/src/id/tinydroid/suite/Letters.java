@@ -121,6 +121,8 @@ public class Letters {
             // Turkish keeps the dot of its i beside an f
             if (same(p, "fi", p, "f\u200ci")) throw new AssertionError("fi is two glyphs"); eq(same(paint("tr"), "fi", p, "f\u200ci"), true);
             if (!p.hasGlyph("\ud83d\udc4d")) return;
+            // other fonts of the computer have faces in black and white, and as wide as they like
+            eq(p.measureText("\ud83d\ude00"), p.measureText("\ud83d\udc4d"));
             StringBuilder no = new StringBuilder();
             for (String e : new String[] {"\ud83d\udc4d\ud83c\udffd", "\ud83c\uddee\ud83c\udde9", "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67", "1\ufe0f\u20e3"}) {
                 if (!p.hasGlyph(e)) { no.append(' ').append(Integer.toHexString(e.codePointAt(0))); continue; }
@@ -163,10 +165,10 @@ public class Letters {
             android.app.AlertDialog[] d = { null }; java.util.concurrent.FutureTask<Object> f = new java.util.concurrent.FutureTask<>(() -> Class.forName("tinydroid.Browse").getMethod("show", android.app.AlertDialog.Builder.class).invoke(null,
                 new android.app.AlertDialog.Builder(s) { @Override public android.app.AlertDialog create() { return d[0] = super.create(); } }.setTitle("Allow an app with a rather long name to move these 12345 items to trash?").setPositiveButton("Allow", null)));
             s.runOnUiThread(f); f.get(); TextView t = d[0].findViewById(s.getResources().getIdentifier("alertTitle", "id", "android"));
-            try { Buku.until(s, () -> t.getHeight() > 0); int n = t.getLineCount(); eq(n > 2, true); eq(t.getLayout().getEllipsisCount(n - 1), 0); } finally { s.runOnUiThread(d[0]::dismiss); }
+            try { Phonebook.until(s, () -> t.getHeight() > 0); int n = t.getLineCount(); eq(n > 2, true); eq(t.getLayout().getEllipsisCount(n - 1), 0); } finally { s.runOnUiThread(d[0]::dismiss); }
         });
         s.test("letters: the device in another place", () -> {
-            Class<?> c = Class.forName("tinydroid.Setelan");
+            Class<?> c = Class.forName("tinydroid.Prefs");
             java.util.function.BiConsumer<String, String> set = (what, v) -> { java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1); s.runOnUiThread(() -> { try { c.getMethod(what, String.class).invoke(null, v); } catch (Exception e) { throw new RuntimeException(e); } finally { l.countDown(); } }); try { l.await(); } catch (InterruptedException e) { } };
             List<String> told = Collections.synchronizedList(new ArrayList<>());
             android.content.ComponentCallbacks k = new android.content.ComponentCallbacks() {

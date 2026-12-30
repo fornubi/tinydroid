@@ -11,7 +11,7 @@ public class MainActivity extends Activity {
         Log.i("Hello", "onCreate");
         setContentView(R.layout.main);
         TextView t = findViewById(R.id.title);
-        findViewById(R.id.btn).setOnClickListener(v -> { n++; t.setText("Ditekan " + n + " kali"); if (n == 3) startActivity(new Intent(this, Second.class)); });
+        findViewById(R.id.btn).setOnClickListener(v -> { n++; t.setText("Pressed " + n + " times"); if (n == 3) startActivity(new Intent(this, Second.class)); });
     }
     @Override protected void onResume() { super.onResume(); Log.i("Hello", "onResume"); }
     @Override protected void onPause() { super.onPause(); Log.i("Hello", "onPause"); }

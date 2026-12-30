@@ -41,7 +41,7 @@ class Dex:
         for _ in range(n):
             k,o=uleb(s.b,o); v,o=s.val(o); r[s.S(k)]=v
         return (s.T(t),r),o
-    def aset(s,o):
+    def assets(s,o):
         r={}
         if o:
             for i in range(s.g(o)):
@@ -75,7 +75,7 @@ for d in dx:
     for i in range(d.clsn):
         c=struct.unpack_from('<8I',d.b,d.clso+32*i); t=d.T(c[0])
         if t in seen or t.startswith(skip): continue
-        seen.add(t); ao=c[5]; an=d.aset(d.g(ao)) if ao else {}
+        seen.add(t); ao=c[5]; an=d.assets(d.g(ao)) if ao else {}
         ic=an.get(b'Ldalvik/annotation/InnerClass;')
         if ic:
             ec=an.get(b'Ldalvik/annotation/EnclosingClass;')
@@ -112,7 +112,7 @@ for d,c,t,an in defs:
                     elif ty==b'D': ix=cp.D(v if vt==0x11 else 0)
                     elif ty==b'Ljava/lang/String;' and vt==0x17: ix=cp.s_(d.S(v))
                     if ix: at.append((b'ConstantValue',struct.pack('>H',ix)))
-                sg=sig(d,d.aset(fa.get(fi,0)))
+                sg=sig(d,d.assets(fa.get(fi,0)))
                 if sg: at.append((b'Signature',struct.pack('>H',cp.u(sg))))
                 fs.append(struct.pack('>HHH',fl&0xffff,cp.u(nm),cp.u(ty))+attrs(at))
         for cnt in (dm,vm):
@@ -121,7 +121,7 @@ for d,c,t,an in defs:
                 q,o=uleb(b,o);mi+=q;fl,o=uleb(b,o);co,o=uleb(b,o)
                 p=d.meto+8*mi; nm=d.S(d.g(p+4)); pr=d.P(d.h(p+2))
                 if nm==b'<clinit>' or fl&0x1000: continue
-                a=d.aset(ma.get(mi,0)); at=[]
+                a=d.assets(ma.get(mi,0)); at=[]
                 th=a.get(b'Ldalvik/annotation/Throws;')
                 if th: x=[cp.c(n(d.T(v[1]))) for v in th[b'value'][1]]; at.append((b'Exceptions',struct.pack('>H',len(x))+b''.join(struct.pack('>H',y) for y in x)))
                 sg=sig(d,a)

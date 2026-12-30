@@ -275,6 +275,8 @@ public abstract class Atm extends IActivityTaskManager.Stub {
     }
     private static Intent intent(Parcel p) { Intent i = Intent.CREATOR.createFromParcel(p); i.replaceExtras(bundle(p)); return i; }
     private static final int FORMAT = 0x4d33;
+    /** A television has other pages than a phone: what was left open on one of them is not brought back on the other. */
+    private static int format() { return Boot.tv() ? -FORMAT : FORMAT; }
     // how often the app has started itself again within a minute; its process was ended by an activity in another one; it has crashed
     private int again;
     private long since;
@@ -313,7 +315,7 @@ public abstract class Atm extends IActivityTaskManager.Stub {
         if (l.isEmpty() || Pm.get().home()) { f.delete(); return; }
         Parcel p = Parcel.obtain();
         try {
-            p.writeLong(System.currentTimeMillis()); p.writeInt(FORMAT); p.writeInt(Pm.get().app.mVersionCode); p.writeInt(again); p.writeLong(since); p.writeInt(l.size());
+            p.writeLong(System.currentTimeMillis()); p.writeInt(format()); p.writeInt(Pm.get().app.mVersionCode); p.writeInt(again); p.writeLong(since); p.writeInt(l.size());
             for (Act a : l) {
                 p.writeString(a.info.name); put(p, a.intent); p.writeInt(a.to == null ? -1 : l.indexOf(a.to)); p.writeInt(a.req); p.writeString(a.who);
                 // state that holds live objects cannot be written; the activity starts afresh then
@@ -331,7 +333,7 @@ public abstract class Atm extends IActivityTaskManager.Stub {
             f.delete(); // if this goes wrong it goes wrong once
             p.unmarshall(b, 0, b.length); p.setDataPosition(0);
             long age = System.currentTimeMillis() - p.readLong();
-            if (p.readInt() != FORMAT || p.readInt() != Pm.get().app.mVersionCode || age < 0 || age > 6 * 3600_000L) return false;
+            if (p.readInt() != format() || p.readInt() != Pm.get().app.mVersionCode || age < 0 || age > 6 * 3600_000L) return false;
             again = p.readInt(); since = p.readLong();
             ArrayList<Act> l = new ArrayList<>();
             for (int n = p.readInt(); n > 0; n--) {
@@ -374,8 +376,10 @@ public abstract class Atm extends IActivityTaskManager.Stub {
     }
     /** Start the main activity of the installed app. */
     void home() {
-        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(Pm.get().app.packageName);
+        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Boot.tv() ? Intent.CATEGORY_LEANBACK_LAUNCHER : Intent.CATEGORY_LAUNCHER).setPackage(Pm.get().app.packageName);
         List<ResolveInfo> l = Pm.get().activities(i, null, 0);
+        // not every app has a page for televisions
+        if (l.isEmpty() && Boot.tv()) l = Pm.get().activities(i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(Pm.get().app.packageName), null, 0);
         if (l.isEmpty() && Pm.get().home()) l = Pm.get().activities(i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(Pm.get().app.packageName), null, 0);
         if (l.isEmpty()) {
             // it is there for others (an icon pack, a plug-in, a service): nothing to show, and that is said on the home screen
@@ -426,9 +430,12 @@ public abstract class Atm extends IActivityTaskManager.Stub {
     }
     private synchronized int push(Intent i, ActivityInfo info, IBinder to, int req, String who, Bundle options) {
         away = false;
-        Act t = top();
+        Act t = top(), from = of(to);
         int f = i.getFlags();
-        i = new Intent(i);
+        // What no activity starts begins a task, and so does an activity of which there is only one. Its intent says so on a phone, whether it was asked for or not:
+        // some look there, and if it is missing they start themselves once more and end
+        if (from == null || from.info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE || info.launchMode >= ActivityInfo.LAUNCH_SINGLE_TASK) f |= Intent.FLAG_ACTIVITY_NEW_TASK;
+        i = new Intent(i).setFlags(f);
         i.setComponent(new ComponentName(info.packageName, info.name));
         // everything goes, and it begins anew: also one of which there is only one, and that is there already
         boolean anew = (f & (Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_NEW_TASK)) == (Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -470,7 +477,7 @@ public abstract class Atm extends IActivityTaskManager.Stub {
     /** Things a phone always has an app for. */
     private boolean system(Intent i) {
         String a = String.valueOf(i.getAction()), s = String.valueOf(i.getScheme());
-        if (Intent.ACTION_VIEW.equals(a) && (s.equals("http") || s.equals("https"))) { String b = Pm.get().names(); if (!b.isEmpty()) Sys.host("kembali" + b + " " + Boot.file); Sys.host("url " + i.getDataString()); return true; }
+        if (Intent.ACTION_VIEW.equals(a) && (s.equals("http") || s.equals("https"))) { String b = Pm.get().names(); if (!b.isEmpty()) Sys.host("return" + b + " " + Boot.file); Sys.host("url " + i.getDataString()); return true; }
         String t = null;
         if (a.startsWith("android.settings.") || Pm.settings(a) || a.equals("android.app.role.action.REQUEST_ROLE") || a.startsWith("android.app.action.")) t = tr("Tinydroid has no settings page for this");
         else if (Intent.ACTION_CHOOSER.equals(a)) { t = tr("No apps can perform this action."); }
@@ -665,7 +672,7 @@ public abstract class Atm extends IActivityTaskManager.Stub {
     public int startActivityAsUser(IApplicationThread c, String pkg, String feat, Intent i, String type, IBinder to, String who, int req, int flags, ProfilerInfo pi, Bundle o, int u) { return start(i, type, to, req, who, o); }
     public int startActivityAsCaller(IApplicationThread c, String pkg, Intent i, String type, IBinder to, String who, int req, int flags, ProfilerInfo pi, Bundle o, IBinder pt, boolean ig, int u) { return start(i, type, to, req, who, o); }
     public int startActivityIntentSender(IApplicationThread c, android.content.IIntentSender s, IBinder wl, Intent fill, String type, IBinder to, String who, int req, int mask, int vals, Bundle o) { return ((Am.Pending) s).fire(0, fill, to, req, who, mask, vals, o); }
-    public int startActivities(IApplicationThread c, String pkg, String feat, Intent[] is, String[] types, IBinder to, Bundle o, int u) { for (Intent i : is) start(i, null, to, -1); return 0; }
+    public int startActivities(IApplicationThread c, String pkg, String feat, Intent[] is, String[] types, IBinder to, Bundle o, int u) { for (Intent i : is) { start(i, null, to, -1); Act t = top(); if (t != null) to = t.token; } return 0; }
     public ComponentName getActivityClassForToken(IBinder t) { Act a = of(t); return a == null ? null : new ComponentName(a.info.packageName, a.info.name); }
     public String getPackageForToken(IBinder t) { Act a = of(t); return a == null ? null : a.info.packageName; }
     public ComponentName getCallingActivity(IBinder t) { Act a = of(t); return a == null || a.to == null ? null : new ComponentName(a.to.info.packageName, a.to.info.name); }

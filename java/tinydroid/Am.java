@@ -48,7 +48,7 @@ public abstract class Am extends IActivityManager.Stub {
                 new Configuration(Boot.config()), compat(), null, core, "unknown", null, null, new long[0]);
         } catch (RemoteException e) { throw new RuntimeException(e); }
         Boot.clock();
-        Setelan.moved();
+        Prefs.moved();
         Atm.get().go();
     }
 

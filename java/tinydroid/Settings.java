@@ -53,7 +53,7 @@ public abstract class Settings extends Binder implements IContentProvider {
         if (at.equals("system/user_rotation")) try { Wm.user(x == null ? "0" : x); } catch (NumberFormatException e) { }
         if (at.equals("system/time_12_24")) Boot.counts();
         // the names Android has for the rate of the screen
-        if (at.equals("system/peak_refresh_rate") || at.equals("system/min_refresh_rate")) try { Setelan.fps(x == null ? 0 : Math.round(Float.parseFloat(x))); } catch (NumberFormatException e) { }
+        if (at.equals("system/peak_refresh_rate") || at.equals("system/min_refresh_rate")) try { Prefs.fps(x == null ? 0 : Math.round(Float.parseFloat(x))); } catch (NumberFormatException e) { }
         try { ((IContentService) Services.get("content")).notifyChange(new Uri[] { Uri.parse("content://settings/" + at) }, null, false, 0, 0, Build.VERSION.SDK_INT, "android"); } catch (RemoteException e) { }
     }
     /** An app may change what concerns the user if it was told so, and nothing of the system. */

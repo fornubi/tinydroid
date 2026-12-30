@@ -160,7 +160,7 @@ unsafe fn environment_there(h: &Hand, r: usize, env: usize) {
     if let Some(v) = v.split(' ').next().filter(|v| !v.is_empty()) { w.version = v.into(); }
     for n in w.pages.iter().map(|p| p.n).collect::<Vec<_>>() { controller(n); }
 }
-const CLASS: &str = "TinydroidHalaman";
+const CLASS: &str = "TinydroidPage";
 unsafe extern "system" fn message(w: H, m: u32, a: usize, b: isize) -> isize { if m == 0x14 { return 1; } DefWindowProcW(w, m, a, b) }
 fn controller(n: u32) {
     let env = s().web.as_ref().map_or(0, |w| w.env);

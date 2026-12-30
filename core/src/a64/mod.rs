@@ -1,6 +1,6 @@
 //! Native code: an arm64 processor, the kernel it expects and JNI.
 pub mod activity;
-pub mod blok;
+pub mod blocks;
 pub mod child;
 pub mod cpu;
 pub mod elfw;

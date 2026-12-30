@@ -126,7 +126,7 @@ unsafe extern "system" fn face(w: H, m: u32, a: usize, b: isize) -> isize {
 fn face_up() {
     window::aware();
     unsafe {
-        let (inst, name) = (GetModuleHandleW(std::ptr::null()), wide("TinydroidPeriksa"));
+        let (inst, name) = (GetModuleHandleW(std::ptr::null()), wide("TinydroidCheck"));
         let icon = LoadIconW(inst, 1);
         RegisterClassExW(&WndClass { size: std::mem::size_of::<WndClass>() as u32, style: 3, f: face, cx: 0, wx: 0, inst, icon, cursor: LoadCursorW(0, 32512), back: 0, menu: 0, name: name.as_ptr(), small: icon });
         let d = GetDC(0);
@@ -231,11 +231,11 @@ fn computer(r: &mut Report, data: &str) {
         r.note(&format!("Counter of private RAM (96 bytes): {}", if private(GetCurrentProcess()).is_some() { "there" } else { "missing" }));
     }
     let _ = std::fs::create_dir_all(data);
-    let w = format!("{data}\\.coba");
+    let w = format!("{data}\\.try");
     r.is(std::fs::write(&w, "x").is_ok() && std::fs::remove_file(&w).is_ok(), "the storage folder can be written to");
 }
 
-// ---- what somebody has to answer on the network of the test app ----
+// ---- what somebody has to answer on the network of the test app, as tests/server.py does ----
 const CA: &str = include_str!("../../win/check-ca.pem");
 fn serve() -> std::io::Result<u16> {
     let l = TcpListener::bind("127.0.0.1:0")?;
@@ -257,9 +257,9 @@ fn talk(mut s: TcpStream) -> std::io::Result<()> {
         let body: Vec<u8> = b.drain(..n).collect();
         let path = h.split(' ').nth(1).unwrap_or("");
         // as when somebody pulls the plug: nothing is waited for (SO_LINGER, on, 0 seconds)
-        if path == "/putus" { let now = 1i32; unsafe { setsockopt(s.as_raw_socket() as usize, 0xffff, 0x80, &now, 4); } return Ok(()); }
-        let a: Vec<u8> = if h.starts_with("POST") { body } else { match path { "/hello" => b"halo dari server".to_vec(), "/ca.pem" => CA.into(), "/tidak-ada" | "/akhir" => vec![], _ => vec![0; 2 << 20] } };
-        s.write_all(format!("HTTP/1.1 {}\r\nContent-Length: {}\r\n\r\n", if path == "/tidak-ada" { "404 Not Found" } else { "200 OK" }, a.len()).as_bytes())?;
+        if path == "/cut" { let now = 1i32; unsafe { setsockopt(s.as_raw_socket() as usize, 0xffff, 0x80, &now, 4); } return Ok(()); }
+        let a: Vec<u8> = if h.starts_with("POST") { body } else { match path { "/hello" => b"hail from server".to_vec(), "/ca.pem" => CA.into(), "/not-there" | "/end" => vec![], _ => vec![0; 2 << 20] } };
+        s.write_all(format!("HTTP/1.1 {}\r\nContent-Length: {}\r\n\r\n", if path == "/not-there" { "404 Not Found" } else { "200 OK" }, a.len()).as_bytes())?;
         s.write_all(&a)?;
         if h.contains(" HTTP/1.0") { return Ok(()); }
     }
@@ -268,7 +268,7 @@ fn talk(mut s: TcpStream) -> std::io::Result<()> {
 // ---- the runtime ----
 /// Run the test app without a window. What failed comes back.
 fn suite(r: &mut Report, a: &All, port: u16, name: &str, more: &[&str]) -> Option<Vec<String>> {
-    let (apk, log, data) = (kit("suite.apk"), format!("{}\\uji.txt", a.dir), format!("{}\\uji", a.dir));
+    let (apk, log, data) = (kit("suite.apk"), format!("{}\\suite.txt", a.dir), format!("{}\\suite", a.dir));
     let _ = std::fs::remove_dir_all(&data);
     let sig = read(&kit("suite.sig"));
     let (p, s) = (format!("debug.port={port}"), format!("debug.sig={}", sig.trim()));
@@ -399,16 +399,16 @@ impl Tour {
         if super::wine() { r.note(&s); } else { r.is(k.map(|k| k / 1024).or(own).map_or(false, |m| m <= MOST), &s); }
     }
 }
-/// What `Putar.Main` of the test app says: the last two numbers behind this word
+/// What `Rotate.Main` of the test app says: the last two numbers behind this word
 fn told(a: &mut Adb, word: &str) -> Option<(i32, i32)> {
-    let l = a.shell("logcat -d -v raw -s Putar:I")?;
+    let l = a.shell("logcat -d -v raw -s Rotate:I")?;
     let n: Vec<i32> = l.lines().rev().find_map(|l| l.trim().strip_prefix(word))?.split_whitespace().filter_map(|x| x.parse().ok()).collect();
     if let [x, y] = n[..] { Some((x, y)) } else { None }
 }
 /// A game turns the device while it is played. What the graphics card draws goes straight into the window, which has to follow all the same: otherwise the picture is squeezed,
 /// and whoever clicks there hits something else or nothing.
 fn turns(r: &mut Report, a: &All) {
-    let (data, out) = (format!("{}\\putar", a.dir), format!("{}\\putar.txt", a.dir));
+    let (data, out) = (format!("{}\\rotate", a.dir), format!("{}\\rotate.txt", a.dir));
     let log = format!("{data}\\tinydroid.log");
     let _ = std::fs::create_dir_all(format!("{data}\\data\\app"));
     let _ = std::fs::copy(kit("suite.apk"), format!("{data}\\data\\app\\suite.apk"));
@@ -422,7 +422,7 @@ fn turns(r: &mut Report, a: &All) {
         // the home screen may still be reading what is installed
         let e = Instant::now() + Duration::from_secs(20);
         while !t.a.shell("pm path id.tinydroid.suite")?.contains("package:") { if Instant::now() > e || !rest(200) { return None; } }
-        t.way("id.tinydroid.suite", |t| { t.a.shell("am start -n 'id.tinydroid.suite/.Putar$Main'"); })?;
+        t.way("id.tinydroid.suite", |t| { t.a.shell("am start -n 'id.tinydroid.suite/.Rotate$Main'"); })?;
         let e = Instant::now() + Duration::from_secs(30);
         let dev = loop { match told(&mut t.a, "surface ") { Some(s) if s.0 > s.1 => break s, _ => {} } if Instant::now() > e || !rest(200) { return None; } };
         // a few pictures later it is there, and the program has long asked for a processor at full speed (`quick` in mod.rs)
@@ -451,7 +451,7 @@ fn turns(r: &mut Report, a: &All) {
 }
 /// Do the pictures come as evenly as somebody has chosen? The screen for settings has something that moves all the time.
 fn rates(r: &mut Report, a: &mut Adb) {
-    a.shell("am start -n id.tinydroid.home/.Atur");
+    a.shell("am start -n id.tinydroid.home/.Settings");
     rest(1500);
     let mut l = vec![];
     let mut fine = true;
@@ -462,7 +462,7 @@ fn rates(r: &mut Report, a: &mut Adb) {
         a.shell(&format!("fps {n}"));
         rest(500);
         // "180 frames in 3 seconds, 60.0 per second. Time between them: median 16.7 ms, 95% below 17.1 ms, longest 20.2 ms"
-        let s = a.shell("laju 3").unwrap_or_default();
+        let s = a.shell("rate 3").unwrap_or_default();
         let v: Vec<f64> = s.split(|c: char| !c.is_ascii_digit() && c != '.').filter_map(|x| x.trim_end_matches('.').parse().ok()).collect();
         if v.len() < 7 { fine = false; l.push(format!("{n}: could not be measured")); continue; }
         fine &= v[2] > most * 0.9;
@@ -474,7 +474,7 @@ fn rates(r: &mut Report, a: &mut Adb) {
     a.shell("input keyevent 4");
 }
 fn tour(r: &mut Report, a: &All) {
-    let (data, out) = (format!("{}\\jendela", a.dir), format!("{}\\jendela.txt", a.dir));
+    let (data, out) = (format!("{}\\window", a.dir), format!("{}\\window.txt", a.dir));
     let log = format!("{data}\\tinydroid.log");
     let _ = std::fs::create_dir_all(format!("{data}\\data\\app"));
     for n in ["suite", "hello"] { let _ = std::fs::copy(kit(&format!("{n}.apk")), format!("{data}\\data\\app\\{n}.apk")); }
@@ -531,7 +531,7 @@ fn tour(r: &mut Report, a: &All) {
     let _ = first.wait();
 }
 
-/// What --prop debug.jatuh=<kind>,<seconds> does to a running app: the ways in which a program can break
+/// What --prop debug.crash=<kind>,<seconds> does to a running app: the ways in which a program can break
 pub fn break_it(kind: &str) {
     static mut DONE: bool = false;
     #[allow(unconditional_recursion)]
@@ -540,12 +540,12 @@ pub fn break_it(kind: &str) {
         if std::mem::replace(&mut *std::ptr::addr_of_mut!(DONE), true) { return; }
         window::long_enough();
         match kind {
-            "panik" => panic!("debug.jatuh"),
-            "alamat" => (8 as *mut u32).write_volatile(1),
-            "tumpukan" => { std::hint::black_box(deep(1)); }
-            "macet" => loop { std::hint::spin_loop() },
+            "panic" => panic!("debug.crash"),
+            "address" => (8 as *mut u32).write_volatile(1),
+            "stack" => { std::hint::black_box(deep(1)); }
+            "spin" => loop { std::hint::spin_loop() },
             // blocks that go back as something else than they are: nothing happens but a line in the log
-            "blok" => {
+            "blocks" => {
                 use std::alloc::{alloc, dealloc, realloc, Layout};
                 let l = |n: usize, a: usize| Layout::from_size_align_unchecked(n, a);
                 let v: Vec<*mut u8> = (0..4).map(|_| alloc(l(5000, 16))).collect();
@@ -570,20 +570,20 @@ unsafe extern "system" fn question(w: H, p: isize) -> i32 {
 }
 /// An app that breaks or gets stuck is followed by a new process with the same app, at the same place of the monitor.
 fn falls(r: &mut Report, a: &All) {
-    for (kind, what) in [("alamat", "an app that breaks"), ("tumpukan", "an app that runs out of stack"), ("macet", "an app that is stuck"), ("diam", "an app that does not answer")] {
+    for (kind, what) in [("address", "an app that breaks"), ("stack", "an app that runs out of stack"), ("spin", "an app that is stuck"), ("hang", "an app that does not answer")] {
         if unsafe { STOP } { return; }
-        let (data, out) = (format!("{}\\jatuh-{kind}", a.dir), format!("{}\\jatuh-{kind}.txt", a.dir));
+        let (data, out) = (format!("{}\\crash-{kind}", a.dir), format!("{}\\crash-{kind}.txt", a.dir));
         let log = format!("{data}\\tinydroid.log");
         let _ = std::fs::create_dir_all(format!("{data}\\data\\app"));
         let _ = std::fs::copy(kit("hello.apk"), format!("{data}\\data\\app\\hello.apk"));
-        let mut c = match a.start(&["--sys", &a.sys, "--data", &data, "--no-adb", "--open", "/data/app/hello.apk", "--prop", &format!("debug.jatuh={kind},2")], &out) { Ok(c) => c, Err(e) => { r.is(false, &format!("{what}: {e}")); return; } };
+        let mut c = match a.start(&["--sys", &a.sys, "--data", &data, "--no-adb", "--open", "/data/app/hello.apk", "--prop", &format!("debug.crash={kind},2")], &out) { Ok(c) => c, Err(e) => { r.is(false, &format!("{what}: {e}")); return; } };
         let Some((pid, w)) = arrival(&log, 0, 60) else { r.is(false, &format!("{what}: its window did not appear")); let _ = c.kill(); continue; };
         let mut at = Rect::default();
         // somewhere else than where a new window appears
         unsafe { GetWindowRect(w, &mut at); SetWindowPos(w, 0, at.l - 37, at.t, at.r - at.l, at.b - at.t, 0x14); GetWindowRect(w, &mut at); }
-        if kind == "macet" || kind == "diam" {
+        if kind == "spin" || kind == "hang" {
             // nobody can tell before somebody wants something from it
-            if kind == "diam" { rest(2500); unsafe { PostMessageW(w, 0x201, 1, 60 << 16 | 60); PostMessageW(w, 0x202, 0, 60 << 16 | 60); } }
+            if kind == "hang" { rest(2500); unsafe { PostMessageW(w, 0x201, 1, 60 << 16 | 60); PostMessageW(w, 0x202, 0, 60 << 16 | 60); } }
             let e = Instant::now() + Duration::from_secs(30);
             let mut f = Found { pid, w: 0 };
             while f.w == 0 && Instant::now() < e && rest(200) { unsafe { EnumWindows(question, &mut f as *mut _ as isize); } }
@@ -599,7 +599,7 @@ fn falls(r: &mut Report, a: &All) {
         let l = read(&log);
         let same = l.lines().filter(|x| x.starts_with("---- ") && x.ends_with(": /data/app/hello.apk")).count() == 2;
         // Wine says yes to the 48 KB that are to be left of a full stack (`room` in mod.rs) and leaves 8: that is not enough to say anything
-        if next.is_none() && kind == "tumpukan" && super::wine() { r.note(&format!("{what}: cannot be tried, Wine does not leave as much stack as it is asked to")); let _ = c.kill(); let _ = c.wait(); continue; }
+        if next.is_none() && kind == "stack" && super::wine() { r.note(&format!("{what}: cannot be tried, Wine does not leave as much stack as it is asked to")); let _ = c.kill(); let _ = c.wait(); continue; }
         r.is(next.is_some() && same && (b.l, b.t) == (at.l, at.t), &format!("{what} opens again by itself: {}", if next.is_none() { "no".into() } else { format!("{ms} ms{}{}", if same { "" } else { ", but it is not the same app" }, if (b.l, b.t) == (at.l, at.t) { String::new() } else { format!(", but at another place ({}, {} and not {}, {})", b.l, b.t, at.l, at.t) }) }));
         if let Some(x) = l.lines().find(|x| trouble(x)) { r.note(&x.chars().take(300).collect::<String>()); }
         if let Some((p, _)) = next { unsafe { let h = OpenProcess(1 | 0x10_0000, 0, p); if h != 0 { TerminateProcess(h, 0); WaitForSingleObject(h, 5000); CloseHandle(h); } } }
@@ -620,12 +620,12 @@ pub fn run(sys: &str, data: &str, file: &str) -> i32 {
     unsafe { SetErrorMode(3); }
     face_up();
     let (sys, mut data) = (sys.replace('/', "\\"), std::path::absolute(data).map_or(data.into(), |p| p.to_string_lossy().into_owned()));
-    if std::fs::create_dir_all(&data).is_err() || std::fs::write(format!("{data}\\.coba"), "").is_err() { if let Ok(l) = std::env::var("LOCALAPPDATA") { data = super::window::elsewhere(&l); let _ = std::fs::create_dir_all(&data); } }
-    let _ = std::fs::remove_file(format!("{data}\\.coba"));
+    if std::fs::create_dir_all(&data).is_err() || std::fs::write(format!("{data}\\.try"), "").is_err() { if let Ok(l) = std::env::var("LOCALAPPDATA") { data = super::window::elsewhere(&l); let _ = std::fs::create_dir_all(&data); } }
+    let _ = std::fs::remove_file(format!("{data}\\.try"));
     let at = me().parent().map_or(String::new(), |p| p.to_string_lossy().into_owned());
     let mut r = Report::new(&[&data, &sys, &at]);
     // on the same disk as the real one, because disks differ, too
-    let n = format!("periksa-{}", std::process::id());
+    let n = format!("check-{}", std::process::id());
     let dir = [format!("{}\\{n}", std::path::Path::new(&data).parent().map_or(data.clone(), |p| p.to_string_lossy().into_owned())), std::env::temp_dir().join(&n).to_string_lossy().into_owned()].into_iter().find(|d| std::fs::create_dir_all(d).is_ok()).unwrap_or(n);
     let job = unsafe { CreateJobObjectW(0, 0) };
     // the end of this process is the end of all of them
@@ -638,13 +638,13 @@ pub fn run(sys: &str, data: &str, file: &str) -> i32 {
     r.l.push(format!("Self-check of Tinydroid {}, {}-{:02}-{:02} {:02}:{:02}", env!("CARGO_PKG_VERSION"), c[0], c[1], c[3], c[4], c[5]));
     let t0 = Instant::now();
     // for whoever works on it: only the apps that break, or only the game that turns the device
-    if let Some(f) = match std::env::var("TINYDROID_PERIKSA").as_deref() { Ok("jatuh") => Some(falls as fn(&mut Report, &All)), Ok("putar") => Some(turns as _), _ => None } { f(&mut r, &a); a.end(); println!("\n{}\n{} passed, {} failed", r.l.join("\n"), r.good, r.bad); let _ = std::fs::remove_dir_all(&a.dir); return r.bad as i32; }
+    if let Some(f) = match std::env::var("TINYDROID_CHECK").as_deref() { Ok("crash") => Some(falls as fn(&mut Report, &All)), Ok("rotate") => Some(turns as _), _ => None } { f(&mut r, &a); a.end(); println!("\n{}\n{} passed, {} failed", r.l.join("\n"), r.good, r.bad); let _ = std::fs::remove_dir_all(&a.dir); return r.bad as i32; }
     step(&r, "1 of 5: this computer");
     computer(&mut r, &data);
 
     step(&r, "2 of 5: what Windows promises");
     r.head("What Windows promises");
-    let out = format!("{}\\janji.txt", a.dir);
+    let out = format!("{}\\promises.txt", a.dir);
     match a.start(&["--probe", &a.dir], &out) {
         Ok(mut c) => {
             let code = wait(&mut c, 120, |_| false);
@@ -686,11 +686,11 @@ fn heir(l: &str, s: &str) -> Option<()> {
     println!("{}", c.read(&mut b).map_or_else(|e| e.raw_os_error().unwrap_or(0), |_| 0));
     c.set_nonblocking(false).ok()?;
     c.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
-    c.write_all(b"siap").ok()?;
+    c.write_all(b"here").ok()?;
     c.read_exact(&mut b).ok()?;
     c.write_all(&b).ok()?;
     l.set_nonblocking(true).ok()?;
-    for _ in 0..1000 { if sock::knock(l.as_raw_socket() as usize) { l.accept().ok()?.0.write_all(b"masuk").ok()?; return Some(()); } std::thread::sleep(Duration::from_millis(10)); }
+    for _ in 0..1000 { if sock::knock(l.as_raw_socket() as usize) { l.accept().ok()?.0.write_all(b"enter").ok()?; return Some(()); } std::thread::sleep(Duration::from_millis(10)); }
     None
 }
 fn sockets(_: &str) {
@@ -708,11 +708,11 @@ fn sockets(_: &str) {
         drop(s);
         c.set_read_timeout(Some(Duration::from_secs(15)))?;
         let mut b = [0u8; 4];
-        let live = c.read_exact(&mut b).is_ok() && &b == b"siap" && c.write_all(b"halo").is_ok() && c.read_exact(&mut b).is_ok() && &b == b"halo";
+        let live = c.read_exact(&mut b).is_ok() && &b == b"here" && c.write_all(b"echo").is_ok() && c.read_exact(&mut b).is_ok() && &b == b"echo";
         let mut d = TcpStream::connect(to)?;
         d.set_read_timeout(Some(Duration::from_secs(15)))?;
         let mut b = [0u8; 5];
-        let more = d.read_exact(&mut b).is_ok() && &b == b"masuk";
+        let more = d.read_exact(&mut b).is_ok() && &b == b"enter";
         Ok((String::from_utf8_lossy(&p.wait_with_output()?.stdout).trim().to_string(), live, more))
     };
     match f() {
@@ -726,7 +726,7 @@ fn network(_: &str) {
     let t = Instant::now();
     let r = sock::open(false).and_then(|s| { let r = sock::connect(s, (ip, port)); let mut e = None; while e.is_none() && t.elapsed().as_secs() < 15 { e = sock::connected(s); std::thread::sleep(Duration::from_millis(2)); } let p = sock::ready(s); sock::close(s); if matches!(r, Ok(()) | Err(115)) { Ok((e, p)) } else { r.map(|_| (e, p)) } });
     yes(matches!(r, Ok((Some(111), _)) | Err(111)), format!("a refused connection is noticed after {} ms ({})", t.elapsed().as_millis(), match r { Ok((e, p)) => format!("code {}, flags {p:x}", e.unwrap_or(0)), Err(e) => format!("code {e} at once") }));
-    let r = sock::open(true).and_then(|s| { sock::send_to(s, b"halo", (ip, port))?; std::thread::sleep(Duration::from_millis(100)); let mut b = [0u8; 9]; let r = sock::recv(s, &mut b, false); sock::close(s); Ok(r.map(|x| x.0)) });
+    let r = sock::open(true).and_then(|s| { sock::send_to(s, b"echo", (ip, port))?; std::thread::sleep(Duration::from_millis(100)); let mut b = [0u8; 9]; let r = sock::recv(s, &mut b, false); sock::close(s); Ok(r.map(|x| x.0)) });
     yes(matches!(r, Ok(Err(11))), format!("a datagram that nobody receives does no harm to its socket{}", match r { Ok(Err(11)) => String::new(), Ok(Err(e)) | Err(e) => format!(" (code {e})"), Ok(Ok(n)) => format!(" (there was an answer, {n} bytes)") }));
     let f = || -> std::io::Result<(u16, u16)> {
         let l = TcpListener::bind("127.0.0.1:0")?;
@@ -743,13 +743,13 @@ fn network(_: &str) {
 }
 fn answer(r: Result<(), u32>) -> String { r.map_or_else(|e| format!("no (code {e})"), |_| "yes".into()) }
 fn files(dir: &str) {
-    let mut f = fs::HostFs::new(dir, &format!("{dir}\\berkas"));
+    let mut f = fs::HostFs::new(dir, &format!("{dir}\\files"));
     let get = |f: &mut fs::HostFs, h: u32| { let mut b = [0u8; 16]; let n = f.read(h, 0, &mut b).unwrap_or(0); String::from_utf8_lossy(&b[..n]).into_owned() };
     let put = |f: &mut fs::HostFs, p: &str, s: &str| -> Result<u32, i32> { let h = f.open(p, 2 | O_CREAT, 0o600)?; f.write(h, 0, s.as_bytes())?; Ok(h) };
-    let mut a = || -> Result<bool, i32> { let h = put(&mut f, "/data/a", "satu")?; f.remove("/data/a", None)?; let gone = matches!(f.stat("/data/a", true), Err(2)); let k = f.open("/data/a", 2 | O_CREAT | O_EXCL, 0)?; f.write(k, 0, b"dua")?; let ok = gone && get(&mut f, h) == "satu" && get(&mut f, k) == "dua"; f.close(h); f.close(k); Ok(ok) };
+    let mut a = || -> Result<bool, i32> { let h = put(&mut f, "/data/a", "one")?; f.remove("/data/a", None)?; let gone = matches!(f.stat("/data/a", true), Err(2)); let k = f.open("/data/a", 2 | O_CREAT | O_EXCL, 0)?; f.write(k, 0, b"two")?; let ok = gone && get(&mut f, h) == "one" && get(&mut f, k) == "two"; f.close(h); f.close(k); Ok(ok) };
     let r = a();
     yes(r == Ok(true), format!("a file that is open can be deleted, and its name is free at once{}", r.map_or_else(|e| format!(" (error {e})"), |_| String::new())));
-    let mut b = || -> Result<bool, i32> { let h = put(&mut f, "/data/lama", "lama")?; let k = put(&mut f, "/data/baru", "baru")?; f.close(k); f.rename("/data/baru", "/data/lama")?; let k = f.open("/data/lama", 0, 0)?; let ok = get(&mut f, h) == "lama" && get(&mut f, k) == "baru"; f.close(h); f.close(k); Ok(ok) };
+    let mut b = || -> Result<bool, i32> { let h = put(&mut f, "/data/old", "old")?; let k = put(&mut f, "/data/new", "new")?; f.close(k); f.rename("/data/new", "/data/old")?; let k = f.open("/data/old", 0, 0)?; let ok = get(&mut f, h) == "old" && get(&mut f, k) == "new"; f.close(h); f.close(k); Ok(ok) };
     let r = b();
     yes(r == Ok(true), format!("a file that is open can be replaced by another one{}", r.map_or_else(|e| format!(" (error {e})"), |_| String::new())));
     // what is mapped: first what Windows says to it, then how we deal with that
@@ -767,7 +767,7 @@ fn files(dir: &str) {
             match i {
                 0 => { said.push(format!("delete: {}", answer(fs::erase(&w)))); if fs::exists(&w) { f.remove(n, None)?; } ok &= f.stat(n, true).is_err(); }
                 1 => { said.push(format!("cut: {}", answer(fs::cut(f.fd(h)?, 100)))); f.truncate(h, 100)?; ok &= f.fstat(h)?.size == 100; }
-                _ => { let k = put(&mut f, "/data/ganti", "ganti")?; f.close(k); let x = f.host("/data/ganti"); let r = fs::shift(&x, &w); said.push(format!("replace: {}", answer(r))); if r.is_err() { f.rename("/data/ganti", n)?; } ok &= f.stat(n, true)?.size == 5; }
+                _ => { let k = put(&mut f, "/data/change", "other")?; f.close(k); let x = f.host("/data/change"); let r = fs::shift(&x, &w); said.push(format!("replace: {}", answer(r))); if r.is_err() { f.rename("/data/change", n)?; } ok &= f.stat(n, true)?.size == 5; }
             }
             if i != 1 { ok &= v(599_999) == 7 && v(300_000) == 7; }
             f.unmap(p, big.len());
@@ -778,19 +778,19 @@ fn files(dir: &str) {
     match c() { Ok((s, ok)) => { yes(ok, "a file that is mapped into memory can be deleted, cut and replaced".into()); info(format!("what Windows itself says: {s}")); } Err(e) => yes(false, format!("a file that is mapped into memory (error {e})")) }
     let mut d = || -> Result<(String, bool), i32> {
         f.mkdir("/data/map")?;
-        f.mkdir("/data/map/dalam")?;
-        let h = put(&mut f, "/data/map/dalam/x", "isi")?;
+        f.mkdir("/data/map/inner")?;
+        let h = put(&mut f, "/data/map/inner/x", "text")?;
         let (x, y) = (f.host("/data/map"), f.host("/data/map2"));
         let r = fs::shift(&x, &y);
         if r.is_err() { f.rename("/data/map", "/data/map2")?; }
-        let k = f.open("/data/map2/dalam/x", 0, 0)?;
-        let ok = get(&mut f, k) == "isi" && get(&mut f, h) == "isi" && f.stat("/data/map", true).is_err();
+        let k = f.open("/data/map2/inner/x", 0, 0)?;
+        let ok = get(&mut f, k) == "text" && get(&mut f, h) == "text" && f.stat("/data/map", true).is_err();
         f.close(h);
         f.close(k);
         Ok((answer(r), ok))
     };
     match d() { Ok((s, ok)) => yes(ok, format!("a folder with an open file in it can be renamed (Windows itself: {s})")), Err(e) => yes(false, format!("a folder with an open file in it cannot be renamed (error {e})")) }
-    let mut g = || -> Result<bool, i32> { let mut p = "/data".to_string(); for i in 0..12 { p += &format!("/folder-{i}-dengan-nama-panjang"); f.mkdir(&p)?; } p += "/a:b?*.txt "; let h = put(&mut f, &p, "x")?; f.close(h); let l = f.list(p.rsplit_once('/').unwrap().0)?; f.remove(&p, None)?; Ok(l == ["a:b?*.txt "]) };
+    let mut g = || -> Result<bool, i32> { let mut p = "/data".to_string(); for i in 0..12 { p += &format!("/folder-{i}-with-quite-a-long-name"); f.mkdir(&p)?; } p += "/a:b?*.txt "; let h = put(&mut f, &p, "x")?; f.close(h); let l = f.list(p.rsplit_once('/').unwrap().0)?; f.remove(&p, None)?; Ok(l == ["a:b?*.txt "]) };
     let r = g();
     yes(r == Ok(true), format!("long paths, and names that Windows does not know{}", r.map_or_else(|e| format!(" (error {e})"), |_| String::new())));
     // the same bytes by both ways
@@ -799,12 +799,12 @@ fn files(dir: &str) {
     yes(r == Ok(true), format!("a file that is mapped for writing is the same one that is read{}", r.map_or_else(|e| format!(" (error {e})"), |_| String::new())));
     // caches are marked as temporary, and what leaves them is not
     for d in ["/data/user/0/a", "/data/user/0/a/cache"] { let _ = f.mkdir(d); }
-    let mut t = || -> Result<bool, i32> { let v = "/data/user/0/a/cache/v"; let k = |f: &fs::HostFs, p: &str| unsafe { GetFileAttributesW(f.host(p).iter().copied().chain([0]).collect::<Vec<u16>>().as_ptr()) }; let h = put(&mut f, v, "satu")?; f.close(h); let a = k(&f, v); f.rename(v, "/data/v")?; let b = k(&f, "/data/v"); let h = f.open("/data/v", 0, 0)?; let ok = get(&mut f, h) == "satu"; f.close(h); f.remove("/data/v", None)?; Ok(ok && (super::wine() || a & 0x100 != 0) && b & 0x100 == 0) };
+    let mut t = || -> Result<bool, i32> { let v = "/data/user/0/a/cache/v"; let k = |f: &fs::HostFs, p: &str| unsafe { GetFileAttributesW(f.host(p).iter().copied().chain([0]).collect::<Vec<u16>>().as_ptr()) }; let h = put(&mut f, v, "one")?; f.close(h); let a = k(&f, v); f.rename(v, "/data/v")?; let b = k(&f, "/data/v"); let h = f.open("/data/v", 0, 0)?; let ok = get(&mut f, h) == "one"; f.close(h); f.remove("/data/v", None)?; Ok(ok && (super::wine() || a & 0x100 != 0) && b & 0x100 == 0) };
     let r = t();
     yes(r == Ok(true), format!("files in a cache are marked as temporary, and not any more once they have left it{}", r.map_or_else(|e| format!(" (error {e})"), |_| String::new())));
     // they are written in a way of their own (keep.rs): whatever is done to them, they hold what every file would
     let mut m = |seed: u32| -> Result<Option<String>, i32> {
-        let (mut x, mut want, mut name) = (seed, Vec::<u8>::new(), "/data/user/0/a/cache/acak0".to_string());
+        let (mut x, mut want, mut name) = (seed, Vec::<u8>::new(), "/data/user/0/a/cache/random0".to_string());
         let mut any = |n: u32| { x ^= x << 13; x ^= x >> 17; x ^= x << 5; x % n };
         let mut h = put(&mut f, &name, "")?;
         let mut other = f.open(&name, 0, 0)?;
@@ -823,7 +823,7 @@ fn files(dir: &str) {
                 }
                 9 => { let n = any(want.len() as u32 * 5 / 4 + 1) as usize; f.truncate(h, n as u64)?; want.resize(n, 0); }
                 10 => { f.close(h); h = f.open(&name, 2, 0)?; }
-                11 => { let n = format!("/data/user/0/a/cache/acak{step}"); f.rename(&name, &n)?; name = n; }
+                11 => { let n = format!("/data/user/0/a/cache/random{step}"); f.rename(&name, &n)?; name = n; }
                 12 => { f.close(other); other = f.open(&name, 0, 0)?; }
                 13 => f.turn(step as u64 * 1_000_000_000),
                 _ => {
@@ -838,9 +838,9 @@ fn files(dir: &str) {
         }
         // without a name it is still there for whoever has it open
         f.remove(&name, None)?;
-        f.write(h, 0, b"tetap")?;
+        f.write(h, 0, b"fixed")?;
         if want.len() < 5 { want.resize(5, 0); }
-        want[..5].copy_from_slice(b"tetap");
+        want[..5].copy_from_slice(b"fixed");
         let mut b = vec![0u8; want.len()];
         let ok = f.read(other, 0, &mut b)? == want.len() && b == want && f.stat(&name, true).is_err();
         f.close(h);
@@ -852,7 +852,7 @@ fn files(dir: &str) {
     // does Windows keep them away from the disk? Others write as well, so this is only told
     let mut w = || -> Result<Option<String>, i32> {
         let (big, mut o) = (vec![7u8; 1 << 20], vec![]);
-        for p in ["/data/user/0/a/cache/foto", "/data/foto"] {
+        for p in ["/data/user/0/a/cache/photo", "/data/photo"] {
             let Some(n) = written(dir) else { return Ok(None) };
             // like the pictures of a feed (what is longer than disk::BIG goes to the disk from anywhere)
             for k in 0..48 { let h = put(&mut f, &format!("{p}{k}"), "")?; f.write(h, 0, &big)?; f.close(h); }
@@ -904,7 +904,7 @@ fn faults(dir: &str) {
         yes(a != 0 && (a as *const u32).read_volatile() == 5, "a page appears when it is touched".into());
         // a window procedure that Windows calls from the inside, while CreateWindowEx is at work
         SPOT = map();
-        let (inst, name) = (GetModuleHandleW(std::ptr::null()), wide("TinydroidCoba"));
+        let (inst, name) = (GetModuleHandleW(std::ptr::null()), wide("TinydroidTry"));
         RegisterClassExW(&WndClass { size: std::mem::size_of::<WndClass>() as u32, style: 0, f: made, cx: 0, wx: 0, inst, icon: 0, cursor: 0, back: 0, menu: 0, name: name.as_ptr(), small: 0 });
         let w = CreateWindowExW(0, name.as_ptr(), name.as_ptr(), 0, 0, 0, 9, 9, 0, 0, inst, 0);
         yes(w != 0 && SEEN == 77, format!("also inside of a call from the window system{}", if w == 0 { format!(" (no window, code {})", GetLastError()) } else { String::new() }));
@@ -912,10 +912,10 @@ fn faults(dir: &str) {
         grows(dir);
         // the system does not wait for us: it must say no instead of ending the program
         let p = map();
-        let f = std::fs::File::create(format!("{dir}\\coba.bin"));
+        let f = std::fs::File::create(format!("{dir}\\try.bin"));
         let mut n = 0;
         let r = f.as_ref().map_or(0, |f| if WriteFile(f.as_raw_handle() as H, p as *const u8, 4096, &mut n, std::ptr::null_mut()) == 0 { GetLastError() } else { 0 });
-        let ok = fs::HostFs::new(dir, &format!("{dir}\\berkas")).open("/data/k", 2 | O_CREAT, 0).is_ok();
+        let ok = fs::HostFs::new(dir, &format!("{dir}\\files")).open("/data/k", 2 | O_CREAT, 0).is_ok();
         yes(ok && r != 0, format!("the system refuses a page that is not there yet, and nothing breaks (code {r})"));
         // a library may touch what is not there and catch that itself, as drivers of graphics cards do. If it does not, whoever called it for an app does
         use tinydroid_core::a64::trap;
@@ -928,13 +928,15 @@ fn faults(dir: &str) {
 }
 /// LMDB, and ObjectBox with it, maps more than its file has, and looks there for what it has written since with ordinary calls.
 fn grows(dir: &str) {
-    let mut f = fs::HostFs::new(dir, &format!("{dir}\\berkas"));
+    // there a mapping ends with the file, and whoever looks behind that falls
+    if super::wine() { return info("a file that grows while it is mapped: Wine cannot do that".into()); }
+    let mut f = fs::HostFs::new(dir, &format!("{dir}\\files"));
     // a cache has its own way to write, see keep.rs
-    for (name, what) in [("/data/tumbuh.mdb", "a file"), ("/data/data/id.coba/cache/tumbuh.mdb", "a file of a cache")] {
+    for (name, what) in [("/data/grows.mdb", "a file"), ("/data/data/id.test/cache/grows.mdb", "a file of a cache")] {
         const ROOM: usize = 64 << 20;
         let at = |p: u64, i: usize| unsafe { ((p as usize + i) as *const u8).read_volatile() };
         let mut go = || -> Result<bool, i32> {
-            let _ = f.mkdir("/data/data/id.coba"); let _ = f.mkdir("/data/data/id.coba/cache");
+            let _ = f.mkdir("/data/data/id.test"); let _ = f.mkdir("/data/data/id.test/cache");
             let h = f.open(name, 2 | O_CREAT | 0o1000, 0o600)?;
             f.write(h, 0, &[1; 8192])?;
             let r = f.mmap(0, ROOM, 1, 1, Some(h), 0)?;
@@ -961,8 +963,7 @@ fn grows(dir: &str) {
             Ok(ok)
         };
         let r = go();
-        // (Wine cannot do it)
-        if super::wine() { info(format!("{what} that grows while it is mapped: {r:?}")); } else { yes(r == Ok(true), format!("{what} grows, and who has mapped it sees that{}", match r { Err(e) => format!(" (error {e})"), _ => String::new() })); }
+        yes(r == Ok(true), format!("{what} grows, and who has mapped it sees that{}", match r { Err(e) => format!(" (error {e})"), _ => String::new() }));
     }
 }
 fn packing(dir: &str) {
@@ -981,7 +982,7 @@ fn packing(dir: &str) {
     let full = super::usage().2;
     let (mut now, mut bad, mut packed, mut small, mut least) = (1u64 << 30, 0, 0, 0, u64::MAX);
     let (mut tp, mut tu) = (0f64, 0f64);
-    let mut f = fs::HostFs::new(dir, &format!("{dir}\\berkas"));
+    let mut f = fs::HostFs::new(dir, &format!("{dir}\\files"));
     let mut wrote = true;
     for round in 1..=3u64 {
         let t = Instant::now();
@@ -1032,7 +1033,7 @@ fn packing(dir: &str) {
 fn together(_: &str) {
     const N: usize = 24 << 20;
     crowded("mapped memory", mem::mmap(0, N, 3, 0x22, None, 0).unwrap_or(0) as usize);
-    crowded("blocks of the app", tinydroid_core::a64::blok::alloc(N, 16, true).0);
+    crowded("blocks of the app", tinydroid_core::a64::blocks::alloc(N, 16, true).0);
 }
 fn crowded(what: &str, a: usize) {
     use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::*};
@@ -1210,9 +1211,9 @@ fn others(_: &str) {
 }
 /// What signing in needs: something that only this user can open, and a name for addresses that the browser hands to us. Both are gone afterwards.
 fn keys(_: &str) {
-    let s = super::seal(b"rahasia");
-    yes(s.as_ref().is_some_and(|s| !s.windows(7).any(|w| w == b"rahasia") && super::unseal(s).as_deref() == Some(b"rahasia")), "keys of accounts can be sealed for this user of Windows".into());
-    let n = ["tinydroid.uji.alamat".to_string()];
+    let s = super::seal(b"private");
+    yes(s.as_ref().is_some_and(|s| !s.windows(7).any(|w| w == b"private") && super::unseal(s).as_deref() == Some(b"private")), "keys of accounts can be sealed for this user of Windows".into());
+    let n = ["tinydroid.test.address".to_string()];
     let got = super::link::claim(&n, &["tinydroid.exe".into()]);
     let there = super::link::ours(&n[0]);
     super::link::release(&n);
@@ -1221,7 +1222,7 @@ fn keys(_: &str) {
 /// What shows web pages in apps
 fn pages(dir: &str) {
     crate::web::home(dir, "en-US", None);
-    match crate::web::trial(&format!("{dir}\\halaman")) {
+    match crate::web::trial(&format!("{dir}\\pages")) {
         Ok((exe, v, ms, n)) => { yes(n > 400, format!("Chrome {v} shows a page: {ms} ms")); info(exe); }
         Err(e) if e.is_empty() => info("Chrome is not on this computer, so apps cannot show web pages".into()),
         Err(e) => yes(false, format!("Chrome for web pages: {e}")),

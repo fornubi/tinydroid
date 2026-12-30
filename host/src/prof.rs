@@ -65,7 +65,7 @@ pub fn dump(path: &str) {
             let mut b: Vec<_> = t.live.iter().collect();
             b.sort();
             let b: String = b.into_iter().map(|(p, (n, id))| format!("{p:x} {n} {}\n", place[id])).collect();
-            let _ = std::fs::write(format!("{path}.blok"), b);
+            let _ = std::fs::write(format!("{path}.blocks"), b);
             for (id, (n, u)) in l { o.push_str(&format!("{n} {u}")); for a in &t.list[id] { o.push_str(&format!(" {:x}", a.wrapping_sub(base + 1))); } o.push('\n'); }
         }
     }
@@ -181,7 +181,7 @@ pub fn cpu(on: bool, path: &str, java: &dyn Fn(u64) -> Option<String>) {
         println!("{} samples in code made from Java:\n{}", v.iter().map(|x| x.1).sum::<u32>(), v.iter().take(40).map(|(p, n)| format!("  {n} {p}")).collect::<Vec<_>>().join("\n"));
     }
 }
-// ---- who brings packed and locked pages back: TINYDROID_SIAPA=file and the script commands "siapa on" and "siapa off" ----
+// ---- who brings packed and locked pages back: TINYDROID_WHO=file and the script commands "who on" and "who off" ----
 static ASKS: AtomicBool = AtomicBool::new(false);
 /// Somebody touched `a`, which he may not use at the moment. Writes down who called whom, like `tick`.
 #[cfg(target_arch = "x86_64")]
@@ -209,7 +209,7 @@ pub fn asked(a: usize, u: *mut std::ffi::c_void) {
 }
 /// The lines of the file: @what, address and bytes of the things that are known; then for each question the address, place, state, and the addresses in the program, the innermost first; code made from Java or ARM64 as `=name`
 #[cfg(target_arch = "x86_64")]
-pub fn siapa(on: bool, path: &str, java: &dyn Fn(u64) -> Option<String>, places: &dyn Fn() -> Vec<(String, usize, usize)>) {
+pub fn who(on: bool, path: &str, java: &dyn Fn(u64) -> Option<String>, places: &dyn Fn() -> Vec<(String, usize, usize)>) {
     unsafe {
         #[allow(static_mut_refs)]
         if on {

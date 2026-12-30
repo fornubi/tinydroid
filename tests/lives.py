@@ -19,15 +19,15 @@ def app(k, apk):
         s = [f'wait {6000 if life == 1 else 4000}', f'shot {d}/{life}.0.png']
         for c in range(1, CYCLES + 1):
             n = SEED * 1000 + life * 10 + c; q = f'{d}/{life}.{c}'
-            s += [f'jelajah 10 {n} {p} mute', f'app {p}', 'wait 1500', f'shot {q}a.png', 'key 3', 'wait 1200', f'app {p}', 'wait 3000', f'shot {q}b.png', 'rotate 1', 'wait 1200', f'shot {q}t.png', 'rotate 0', 'wait 1200', f'shot {q}c.png']
+            s += [f'roam 10 {n} {p} mute', f'app {p}', 'wait 1500', f'shot {q}a.png', 'key 3', 'wait 1200', f'app {p}', 'wait 3000', f'shot {q}b.png', 'rotate 1', 'wait 1200', f'shot {q}t.png', 'rotate 0', 'wait 1200', f'shot {q}c.png']
             pics.append((f'{life}.{c}', q))
-        s += [f'jelajah 200 {n + 5} {p} mute'] if life < LIVES else ['wait 500', 'mem end']
+        s += [f'roam 200 {n + 5} {p} mute'] if life < LIVES else ['wait 500', 'mem end']
         log = f'{d}/{life}.log'; a = [BIN, apk, '--sys', SYS, '--data', f'{d}/data', '--no-adb', '--locale', 'id-ID', '--log', '4', *(['--net'] if E.get('NET') else []), *(['--budget', press['BUDGET']] if 'BUDGET' in press else []), '--script', '; '.join(s)]
         q = subprocess.Popen(a, stdout=open(log, 'wb'), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=E | {k: v for k, v in press.items() if k != 'BUDGET'}); t = time.time()
         # the last life ends by itself; the others in the middle of the long random use
         while q.poll() is None and time.time() - t < 120:
             time.sleep(.3)
-            if life < LIVES and f'jelajah {(n + 5) * 1000}:'.encode() in open(log, 'rb').read(): time.sleep(1 + (n % 7) * .3); q.kill(); break
+            if life < LIVES and f'roam {(n + 5) * 1000}:'.encode() in open(log, 'rb').read(): time.sleep(1 + (n % 7) * .3); q.kill(); break
         else:
             if q.poll() is None: q.send_signal(signal.SIGKILL); out.append(f'life {life}: not through after 120 s')
             elif life < LIVES or q.returncode: out.append(f'life {life}: exit {q.returncode}')

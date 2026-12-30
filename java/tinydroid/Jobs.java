@@ -72,7 +72,10 @@ public abstract class Jobs extends IJobScheduler.Stub {
             try { s.startJob(p); } catch (RemoteException e) { h.post(() -> end(this, true)); }
         }
     }
-    private static long now() { return System.currentTimeMillis(); }
+    /** As on a phone, nobody changes what a job waits for by setting the clock. */
+    private static long now() { return android.os.SystemClock.elapsedRealtime(); }
+    /** But this one starts anew with each app: what is written down goes by the time of day. */
+    private static long day(long t, int way) { return t == Long.MAX_VALUE ? t : t + way * (System.currentTimeMillis() - now()); }
 
     private void load() {
         l = new ArrayList<>();
@@ -85,7 +88,7 @@ public abstract class Jobs extends IJobScheduler.Stub {
             byte[] b = java.nio.file.Files.readAllBytes(f.toPath());
             p.unmarshall(b, 0, b.length); p.setDataPosition(0);
             if (p.readInt() != Pm.get().app.mVersionCode) return;
-            for (int n = p.readInt(); n > 0; n--) { Job j = new Job(); j.i = JobInfo.CREATOR.createFromParcel(p); j.from = p.readLong(); j.until = p.readLong(); j.fails = p.readInt(); if (Pm.get().getServiceInfo(j.i.getService(), 0, 0) != null) l.add(j); }
+            for (int n = p.readInt(); n > 0; n--) { Job j = new Job(); j.i = JobInfo.CREATOR.createFromParcel(p); j.from = day(p.readLong(), -1); j.until = day(p.readLong(), -1); j.fails = p.readInt(); if (Pm.get().getServiceInfo(j.i.getService(), 0, 0) != null) l.add(j); }
         } catch (Exception e) { Log.w("tinydroid", "jobs of " + pkg + ": " + e); l.clear(); } finally { p.recycle(); }
     }
     /** The app is left. */
@@ -99,7 +102,7 @@ public abstract class Jobs extends IJobScheduler.Stub {
         if (k.isEmpty()) { f.delete(); return; }
         Parcel p = Parcel.obtain();
         p.writeInt(Pm.get().app.mVersionCode); p.writeInt(k.size());
-        for (Job j : k) { j.i.writeToParcel(p, 0); p.writeLong(j.from); p.writeLong(j.until); p.writeInt(j.fails); }
+        for (Job j : k) { j.i.writeToParcel(p, 0); p.writeLong(day(j.from, 1)); p.writeLong(day(j.until, 1)); p.writeInt(j.fails); }
         Apps.write(f, p.marshall());
         p.recycle();
     }

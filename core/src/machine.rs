@@ -31,7 +31,7 @@ pub fn languages(shown: &[String], counts: &str) -> String {
     v.join(",")
 }
 impl Config {
-    /// The device follows the computer, except in what was chosen in its own settings (`java/tinydroid/Setelan.java`), whose lines are `set`.
+    /// The device follows the computer, except in what was chosen in its own settings (`java/tinydroid/Prefs.java`), whose lines are `set`.
     pub fn here(&mut self, languages: String, tz: String, hours: Option<bool>, set: &str) {
         let own = |k: &str| set.lines().find_map(|l| l.strip_prefix(k)).map(|v| v.to_string());
         // each of them once, or Android does not take the list
@@ -46,7 +46,7 @@ impl Config {
         if let Some(v) = own("zone=") { self.tz = v; }
     }
 }
-pub struct Machine { pub vm: Box<Vm>, down: i64, /* when the finger moved last, or 0 */ went: i64, /* a finger that began on the status bar */ pull: bool, keep: Keeper, _only: Only }
+pub struct Machine { pub vm: Box<Vm>, /* when the finger moved last, or 0 */ went: i64, /* a finger that began on the status bar */ pull: bool, keep: Keeper, _only: Only }
 /// A process has one device, never a second one beside it. That a computer has one such process is up to whoever runs it (host/src/one.rs, web/www/device.js).
 struct Only;
 static THERE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -55,7 +55,7 @@ impl Drop for Only { fn drop(&mut self) { THERE.store(false, std::sync::atomic::
 /// Decides when memory goes back to the system. Pages of files are dropped as soon as the device
 /// is quiet or over its budget: the next access brings back only what is really used.
 #[derive(Default)]
-struct Keeper { /* the most so far, for TINYDROID_PUNCAK */ #[cfg(feature = "trace")] high: u64, /* when what is packed may be made smaller again while something moves */ squeezed: u64, /* when the log hears next what the memory is made of, and how often it has */ note: u64, notes: u32, /* when the last step ended */ out: u64, /* when somebody last looked whether the app takes its inputs; it does (0), has not for `MUTE` (1), or twice that (2) */ heard: u64, mute: u8, /* times the device stood still, as far as the log has heard of them */ stalls: u32, /* when the first picture was there, or 0 */ shown: u64, /* since when the app has needed more than there is, when it was told, and the least that it has had since */ short: u64, told: u64, least: u64, /* pages of files after they were given back the last time */ files: u64, /* giving them back goes on with the next look: thoroughly, how many there were at its begin, and the time that it has taken */ going: Option<(bool, u64, u64)>, checked: u64, /* until when journals may wait for a pause */ owed: u64, /* the last full collection */ full: u64, quiet: u64, cold: u64, last: u64, deep: u64, cost: u64, mark: u64, budget: u64, alloc: u64, /* how long the device worked, and how long the hands went round, since they last had seen everything at rest */ work: u64, round: u64, /* how much of the work there had been when they set out */ since: u64, step: u64, /* time that packing may take now */ credit: i64, /* since when it has been far over the budget */ burst: u64, /* it was over the budget at the last look */ over: bool, pub count: u32, pub ns: u64, pub peak: u64 }
+struct Keeper { /* the most so far, for TINYDROID_PEAK */ #[cfg(feature = "trace")] high: u64, /* when what is packed may be made smaller again while something moves */ squeezed: u64, /* when the log hears next what the memory is made of, and how often it has */ note: u64, notes: u32, /* when the last step ended */ out: u64, /* when somebody last looked whether the app takes its inputs; it does (0), has not for `MUTE` (1), or twice that (2) */ heard: u64, mute: u8, /* times the device stood still, as far as the log has heard of them */ stalls: u32, /* when the first picture was there, or 0 */ shown: u64, /* since when the app has needed more than there is, when it was told, and the least that it has had since */ short: u64, told: u64, least: u64, /* pages of files after they were given back the last time */ files: u64, /* giving them back goes on with the next look: thoroughly, how many there were at its begin, and the time that it has taken */ going: Option<(bool, u64, u64)>, checked: u64, /* until when journals may wait for a pause */ owed: u64, /* the last full collection */ full: u64, quiet: u64, cold: u64, last: u64, deep: u64, cost: u64, mark: u64, budget: u64, alloc: u64, /* how long the device worked, and how long the hands went round, since they last had seen everything at rest */ work: u64, round: u64, /* how much of the work there had been when they set out */ since: u64, step: u64, /* time that packing may take now */ credit: i64, /* since when it has been far over the budget */ burst: u64, /* it was over the budget at the last look */ over: bool, pub count: u32, pub ns: u64, pub peak: u64 }
 const MS: u64 = 1_000_000;
 /// File pages (KiB) that may come back before an app over the budget loses them again.
 const SLACK: u64 = 3 << 10;
@@ -108,7 +108,7 @@ impl Keeper {
         self.peak = self.peak.max(rss);
         self.over = self.budget != 0 && rss > self.budget;
         #[cfg(feature = "trace")]
-        if rss > self.high + 2048 && std::env::var_os("TINYDROID_PUNCAK").is_some() { self.high = rss; let s = made_of(vm, rss, files, self.budget); vm.log(5, "puncak", &s); }
+        if rss > self.high + 2048 && std::env::var_os("TINYDROID_PEAK").is_some() { self.high = rss; let s = made_of(vm, rss, files, self.budget); vm.log(5, "peak", &s); }
         if self.note == 0 { self.note = now + 10_000 * MS; }
         if now > self.note && self.notes < 60 {
             (self.note, self.notes) = (now + if self.over { 30_000 } else { 180_000 } * MS, self.notes + 1);
@@ -132,7 +132,7 @@ impl Keeper {
         // What is still new is packed soon, too, and then the next small cycle would have to open all of it, just when something begins to move
         else if quiet > 250 * MS && vm.heap.pack == 0 && vm.heap.young_bytes > 128 << 10 && !cfg!(target_arch = "wasm32") { vm.gc(false); }
         if quiet > 300 * MS { crate::gfx::again::rest(); }
-        crate::a64::blok::sweep(now);
+        crate::a64::blocks::sweep(now);
         // What is not used gets packed: slowly long before memory is short, soon when there is hardly
         // room for the code that runs, at once in the moments that need everything together (another
         // video begins), and once everything rests.
@@ -252,7 +252,7 @@ pub fn made_of(vm: &mut Vm, rss: u64, files: u64, budget: u64) -> String {
         mb(rss << 10), mb(budget << 10), mb(files << 10), vm.host.parts(), mb(code as u64), mb(vm.heap.used_bytes() as u64), mb(vm.heap.live_after_full as u64),
         mb(crate::gfx::paint::PIXELS.load(std::sync::atomic::Ordering::Relaxed) as u64), photos(), mb(crate::h264::alive().1 as u64), mb(crate::a64::hle::taken()), if web != 0 { format!(", and a browser with {}", mb(web << 10)) } else { String::new() })
 }
-fn tell(vm: &mut Vm, class: &'static str, method: &'static str, s: &str) {
+pub(crate) fn tell(vm: &mut Vm, class: &'static str, method: &'static str, s: &str) {
     let l = vm.ext.fw.main_looper;
     if l == 0 { return; }
     let r = vm.str_new(s);
@@ -260,6 +260,9 @@ fn tell(vm: &mut Vm, class: &'static str, method: &'static str, s: &str) {
     vm.ext.fw.loopers[l as usize].cbs.push_back(crate::fw::os::Cb::Call(g, class, method, vec![]));
     crate::fw::os::wake_looper(vm, l);
 }
+
+/// Nobody has touched anything for a second? Then the first picture needs a lot of what is packed.
+pub(crate) fn wake(vm: &mut Vm, now: u64) { if now > vm.ext.fw.pulse.hand + 1000 * MS && crate::hands::near() { vm.ext.files.fs.wake(now); } }
 
 /// Mobile country codes behind their countries, in one piece: a list of pointers would be written to at every start.
 const MCC: &str = "ad213 ae424 af412 ag344 ai365 al276 am283 ao631 ar722 as544 at232 au505 aw363 az400 ba218 bb342 bd470 be206 bf613 bg284 bh426 bi642 bj616 bm350 bn528 bo736 br724 bs364 bt402 bw652 by257 bz702 ca302 cd630 cf623 cg629 ch228 ci612 ck548 cl730 cm624 cn460 co732 cr712 cu368 cv625 cw362 cy280 cz230 de262 dj638 dk238 dm366 do370 dz603 ec740 ee248 eg602 er657 es214 et636 fi244 fj542 fk750 fm550 fo288 fr208 ga628 gb234 gd352 ge282 gf742 gh620 gi266 gl290 gm607 gn611 gp340 gq627 gr202 gt704 gu535 gw632 gy738 hk454 hn708 hr219 ht372 hu216 id510 ie272 il425 in404 iq418 ir432 is274 it222 jm338 jo416 jp440 ke639 kg437 kh456 ki545 km654 kn356 kp467 kr450 kw419 ky346 kz401 la457 lb415 lc358 li295 lk413 lr618 ls651 lt246 lu270 lv247 ly606 ma604 mc212 md259 me297 mg646 mh551 mk294 ml610 mm414 mn428 mo455 mp534 mq340 mr609 ms354 mt278 mu617 mv472 mw650 mx334 my502 mz643 na649 nc546 ne614 ng621 ni710 nl204 no242 np429 nr536 nu555 nz530 om422 pa714 pe716 pf547 pg537 ph515 pk410 pl260 pm308 pr330 ps425 pt268 pw552 py744 qa427 re647 ro226 rs220 ru250 rw635 sa420 sb540 sc633 sd634 se240 sg525 sh658 si293 sk231 sl619 sm292 sn608 so637 sr746 ss659 st626 sv706 sx362 sy417 sz653 tc376 td622 tg615 th520 tj436 tk554 tl514 tm438 tn605 to539 tr286 tt374 tv553 tw466 tz640 ua255 ug641 us310 uy748 uz434 va225 vc360 ve734 vg348 vi332 vn452 vu541 wf543 ws549 xk221 ye421 yt647 za655 zm645 zw648";
@@ -341,7 +344,7 @@ impl Machine {
         for (k, v) in &c.props { if k == "tinydroid.zone" { let z = crate::zone::name(&mut vm, v, &region); crate::fw::os::set_prop(&mut vm, k, &z); } else { crate::fw::os::set_prop(&mut vm, k, v); } }
         vm.start()?;
         vm.start_daemons()?;
-        Ok(Machine { vm, down: 0, went: 0, pull: false, keep: Keeper { budget: c.budget_mb as u64 * 1024, ..Default::default() }, _only: only })
+        Ok(Machine { vm, went: 0, pull: false, keep: Keeper { budget: c.budget_mb as u64 * 1024, ..Default::default() }, _only: only })
     }
     /// Boot into an app (guest path of its APK) or the home screen ("").
     pub fn open(&mut self, apk: &str) -> Result<(), String> {
@@ -383,7 +386,7 @@ impl Machine {
         // Windows takes its time to put a journal on the disk: that can wait for a pause, but not for long
         if t >= self.keep.owed || !self.vm.ext.fw.pulse.busy(t) || self.vm.pause(t) > 4 * MS { self.vm.ext.files.fs.turn(t); self.keep.owed = t + 100 * MS; }
         if self.vm.ext.files.watch.eager.get() && self.vm.ext.files.watch.rings(t) { self.tell("Ltinydroid/Media;", "stirred(Ljava/lang/String;)V", ""); }
-        let jobs = crate::adb::exec::tick(self).min(crate::a64::timer::ring(&mut self.vm));
+        let jobs = crate::adb::exec::tick(self).min(crate::a64::timer::ring(&mut self.vm)).min(crate::keymap::step(&mut self.vm));
         let sound = crate::fw::audio::tick(&mut self.vm);
         let now = self.vm.host.now();
         let calm = if r.is_some() { self.vm.calm } else { 0 };
@@ -414,34 +417,34 @@ impl Machine {
     /// Time spent on finding and packing unused memory, in ns
     pub fn cooled(&self) -> u64 { self.keep.cold }
     pub fn kept(&mut self) -> (u32, u64, u64) { (self.keep.count, self.keep.ns, std::mem::take(&mut self.keep.peak)) }
-    /// Nobody has touched anything for a second? Then the first picture needs a lot of what is packed.
-    fn wake(&mut self, now: u64) { if now > self.vm.ext.fw.pulse.hand + 1000 * MS && crate::hands::near() { self.vm.ext.files.fs.wake(now); } }
     /// 0 down, 1 up, 2 move, 3 cancel. The hands of a person: those of a program are in robot.rs
     pub fn touch(&mut self, action: i32, x: f32, y: f32) {
         let now = self.vm.host.now();
-        if action == 0 { self.wake(now); }
+        if action == 0 { wake(&mut self.vm, now); }
         self.vm.ext.fw.pulse.hand = now;
         // a finger on the status bar pulls down what is there, if there is something; the app hears nothing of it
         if action == 0 { let u = &self.vm.ext.fw.ui; self.pull = u.bar != 0 && u.notes > 0 && y < crate::fw::sysui::bar_h(&self.vm) as f32; }
         if self.pull { if action == 1 { self.tell("Ltinydroid/Notes;", "open(Ljava/lang/String;)V", ""); } return; }
         if let Some(c) = &mut self.vm.ext.fw.pulse.cost { if c.touch == 0 { c.touch = now; } }
         let ms = (now / 1_000_000) as i64;
-        if action == 0 { self.down = ms; }
         // a screen of glass goes on saying where a finger is that rests, a mouse is silent: without a word the app would think that it is still under way
-        if action == 1 && self.went != 0 && ms >= self.went + 40 { crate::fw::input::inject(&mut self.vm, InputEv { action: 2, x, y, down: self.down, time: now as i64, key: 0, meta: 0 }); }
+        if action == 1 && self.went != 0 && ms >= self.went + 40 { crate::fw::input::inject(&mut self.vm, InputEv { action: 2, x, y, time: now as i64, key: 0, meta: 0 }); }
         self.went = if action == 2 { ms } else { 0 };
-        crate::fw::input::inject(&mut self.vm, InputEv { action, x, y, down: self.down, time: now as i64, key: 0, meta: 0 });
+        crate::fw::input::inject(&mut self.vm, InputEv { action, x, y, time: now as i64, key: 0, meta: 0 });
     }
     /// The wheel of a mouse was turned over this point, or two fingers moved on a touchpad: go on by so much. `notch`: it comes in big steps.
     pub fn wheel(&mut self, x: f32, y: f32, dx: f32, dy: f32, notch: bool) {
         let now = self.vm.host.now();
-        self.wake(now);
+        wake(&mut self.vm, now);
         self.vm.ext.fw.pulse.hand = now;
         if [x, y, dx, dy].iter().all(|v| v.is_finite()) { self.tell("Ltinydroid/Wm;", "wheel(Ljava/lang/String;)V", &format!("{x} {y} {dx} {dy} {}", notch as u8)); }
     }
-    pub fn key(&mut self, action: i32, code: i32, meta: i32) {
+    /// 0 down, 1 up. A key of whoever sits at the window: in a game it may be a finger (keymap.rs).
+    pub fn key(&mut self, action: i32, code: i32, meta: i32) { if !crate::keymap::key(&mut self.vm, action, code, meta) { self.stroke(action, code, meta); } }
+    /// A key as it is
+    pub(crate) fn stroke(&mut self, action: i32, code: i32, meta: i32) {
         let now = self.vm.host.now() as i64;
-        crate::fw::input::inject(&mut self.vm, InputEv { action, x: 0., y: 0., down: now / 1_000_000, time: now, key: code, meta });
+        crate::fw::input::inject(&mut self.vm, InputEv { action, x: 0., y: 0., time: now, key: code, meta });
     }
     pub fn text(&mut self, s: &str) {
         let l = self.vm.ext.fw.main_looper;
@@ -459,7 +462,7 @@ impl Machine {
         if l == 0 { return; }
         let r = self.vm.str_new(&n.to_string());
         let g = self.vm.global(r);
-        self.vm.ext.fw.loopers[l as usize].cbs.push_back(crate::fw::os::Cb::Call(g, "Ltinydroid/Setelan;", "fps(Ljava/lang/String;)V", vec![]));
+        self.vm.ext.fw.loopers[l as usize].cbs.push_back(crate::fw::os::Cb::Call(g, "Ltinydroid/Prefs;", "fps(Ljava/lang/String;)V", vec![]));
         crate::fw::os::wake_looper(&mut self.vm, l);
     }
     /// Calls a static method with one string on the main thread, for tools.
@@ -470,17 +473,19 @@ impl Machine {
     /// one of them.
     pub fn turn(&mut self, how: &str) { self.tell("Ltinydroid/Wm;", "user(Ljava/lang/String;)V", how) }
     /// Who draws OpenGL from the next app on: "gpu", "cpu", or "auto" as it fits
-    pub fn gl(&mut self, how: &str) { self.tell("Ltinydroid/Setelan;", "gl(Ljava/lang/String;)V", how) }
+    pub fn gl(&mut self, how: &str) { self.tell("Ltinydroid/Prefs;", "gl(Ljava/lang/String;)V", how) }
     /// May native code use several processors, from the next app on: "auto", or "1" for one only
-    pub fn cores(&mut self, how: &str) { self.tell("Ltinydroid/Setelan;", "many(Ljava/lang/String;)V", how) }
+    pub fn cores(&mut self, how: &str) { self.tell("Ltinydroid/Prefs;", "many(Ljava/lang/String;)V", how) }
     /// When web pages may start the browser of this computer: "auto", "always" or "off"
-    pub fn web(&mut self, how: &str) { self.tell("Ltinydroid/Setelan;", "web(Ljava/lang/String;)V", how) }
+    pub fn web(&mut self, how: &str) { self.tell("Ltinydroid/Prefs;", "web(Ljava/lang/String;)V", how) }
     /// Mode for games: "on", "off", or "auto" as the app is
-    pub fn game(&mut self, how: &str) { self.tell("Ltinydroid/Setelan;", "game(Ljava/lang/String;)V", how) }
+    pub fn game(&mut self, how: &str) { self.tell("Ltinydroid/Prefs;", "game(Ljava/lang/String;)V", how) }
     /// Somebody has to see this part of the screen again.
     pub fn expose(&mut self, r: IRect) { let s = &mut self.vm.ext.fw.screen; s.damage = s.damage.union(&r.sect(&IRect::new(0, 0, s.w, s.h))); crate::fw::view::rt_schedule(&mut self.vm); }
     /// All pixels of the screen as 0xAABBGGRR. Asks for them the first time; they come with the next picture.
     pub fn grab(&mut self) -> Option<Vec<u32>> { crate::fw::view::grab(&mut self.vm) }
+    /// Why a window is black there, if one is
+    pub fn veiled(&self) -> Option<String> { crate::fw::view::veiled(&self.vm) }
     pub fn events(&mut self) -> Vec<Event> {
         if self.vm.ext.fw.cmds.iter().any(|c| c.starts_with("crash")) { for l in self.vm.ext.files.trail.take() { self.vm.log(6, "before", &l); } }
         std::mem::take(&mut self.vm.ext.fw.cmds).into_iter().map(|c| {

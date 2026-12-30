@@ -61,6 +61,7 @@ fn skipped() -> u64 { SKIPPED.load(std::sync::atomic::Ordering::Relaxed) }
 impl Host for H {
     fn turned(&mut self, w: i32, h: i32) { match &mut self.view { View::Nowhere => {} View::Page(_, s) => *s = (w, h), #[cfg(windows)] View::Window => os::window::turned(w, h) } }
     fn game(&mut self, on: bool) { os::game(on) }
+    fn runs(&mut self, app: &str, version: &str, own: bool) { tally::runs(app, version, own) }
     fn crowd(&mut self, on: bool) { if on { os::crowd() } }
     fn ready(&mut self) -> bool { match &self.view { View::Nowhere => true, View::Page(w, _) => w.borrow().ready(), #[cfg(windows)] View::Window => os::window::ready() } }
     fn show(&mut self, all: &IRect, part: &IRect, px: &[u8], stride: usize, _more: bool) { match &self.view { View::Nowhere => {} View::Page(w, s) => w.borrow_mut().show(*s, all, part, px, stride), #[cfg(windows)] View::Window => os::window::show(all, part, px, stride, _more) } }
@@ -90,7 +91,7 @@ impl Host for H {
     }
     fn spent(&self) -> u64 { os::spent() }
     fn wall_ms(&self) -> i64 { if skipped() != 0 { return 1_798_200_000_000 + (self.now() / 1_000_000) as i64; } std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64 }
-    fn log(&mut self, p: i32, tag: &str, m: &str) { if (tag == "Suite" && m == "done") || (tag == "Uji" && m.starts_with("done, ")) { SUITE.store(true, std::sync::atomic::Ordering::Relaxed); } if p >= self.quiet { use std::io::Write; let s = format!("{:7.3} {} {}: {}\n", self.t0.elapsed().as_secs_f64(), b"??VDIWEF"[p as usize & 7] as char, tag, m); let _ = std::io::stderr().write_all(s.as_bytes()); } }
+    fn log(&mut self, p: i32, tag: &str, m: &str) { if (tag == "Suite" && m == "done") || (tag == "Test" && m.starts_with("done, ")) { SUITE.store(true, std::sync::atomic::Ordering::Relaxed); } if p >= self.quiet { use std::io::Write; let s = format!("{:7.3} {} {}: {}\n", self.t0.elapsed().as_secs_f64(), b"??VDIWEF"[p as usize & 7] as char, tag, m); let _ = std::io::stderr().write_all(s.as_bytes()); } }
     fn random(&mut self, b: &mut [u8]) { os::random(b) }
     fn forget(&mut self, d: &'static [u8]) { os::forget(d) }
     fn resident(&self) -> (u64, u64) { os::resident() }
@@ -194,7 +195,7 @@ const HELP: &str = "  --serve PORT     show the screen at http://localhost:PORT
                    An archive (.xapk .apks .apkm .zip) is installed for good, a folder with base.apk and its parts is used where it is
   --net            let apps use the network of this computer
   --proxy URL      reach it through an HTTP proxy
-  --no-stats       send no statistics in this run, and do not ask about them (docs/privacy.md)
+  --no-stats       send no statistics in this run (docs/privacy.md); --no-telemetry is the same
   --share DIR      a folder of this computer that apps see as /sdcard/Computer
   --sim CC         a SIM card from this country, e.g. id or my, to try apps with (default: no card)
   --adb [PORT]     let adb of this computer connect to port 5555 or another one; --no-adb: do not
@@ -206,20 +207,23 @@ const HELP: &str = "  --serve PORT     show the screen at http://localhost:PORT
   --gl gpu|cpu     who draws OpenGL: the graphics card of this computer or the processor; auto: as it fits
   --game           mode for games for whatever runs: no limit for memory, 60 frames per second; --no-game: never. Without either it is on for games
   --landscape      hold the device lying, for apps that do not mind
+  --tv             a television: 1920x1080, a remote control (arrows, Enter, Esc) instead of fingers, and the pages that apps have for it
   --link ADDRESS   from the browser of this computer: an address for an app that waits for one (always the last option)
-  --console        a shell of the device, for commands such as fps, laju, game, putar, pm, am, input (bantuan lists them)
+  --console        a shell of the device, for commands such as fps, rate, game, rotate, pm, am, input (help lists them)
   --size WxH --dpi N --locale id-ID --565
   --sys DIR --data DIR     system image and storage
   --script \"...\"  headless: wait ms; tap x y; swipe x y x y ms; key n; text s; rotate 0|1; shot f.png; mem.
                    What touches or reads an app (tap, swipe, key, text ...) works for apps under development (android:debuggable)
   --log 2..7       least important message to print";
-struct Opt { link: Option<String>, speaks: Option<String>, console: bool, #[cfg(windows)] window: bool, #[cfg(windows)] from: isize, #[cfg(windows)] died: Option<String>, #[cfg(windows)] rose: Option<u32>, nopack: bool, program: bool, adb: Option<u16>, afds: Option<String>, serve: Option<u16>, fds: Option<String>, proxy: Option<String>, apk: String, apps: Vec<String>, open: Option<String>, age: f64, share: String, script: String, cfg: Config, trace: u32, sys: String, data: String, dex: String, quiet: i32, stats: bool }
+struct Opt { link: Option<String>, speaks: Option<String>, console: bool, #[cfg(windows)] window: bool, #[cfg(windows)] from: isize, #[cfg(windows)] died: Option<String>, #[cfg(windows)] rose: Option<(u32, u32)>, nopack: bool, program: bool, adb: Option<u16>, afds: Option<String>, serve: Option<u16>, fds: Option<String>, proxy: Option<String>, apk: String, apps: Vec<String>, open: Option<String>, age: f64, share: String, script: String, cfg: Config, trace: u32, sys: String, data: String, dex: String, quiet: i32, stats: bool }
+/// A number behind an option, or the program ends saying which option wanted one: a typo is no panic
+fn num<T: std::str::FromStr>(o: &str, v: &str) -> T { match v.parse() { Ok(n) => n, Err(_) => { eprintln!("{o} wants a number, not {v:?}\n{FIRST}{HELP}"); std::process::exit(2); } } }
 /// The kinds of --trace, by name
 fn traces(v: &str) -> u32 { v.split(',').map(|t| match t { "class" => T_CLASS, "call" => T_CALL, "exc" => T_EXC, "native" => T_NATIVE, "gc" => T_GC, "thread" => T_THREAD, "jni" => T_JNI, "svc" => T_SVC, "step" => T_STEP, "slow" => T_SLOW, _ => 0 }).fold(0, |x, y| x | y) }
 fn main() {
     // a panic that nobody waits for ends all of it, whichever thread it is in
     let tell = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |i| if !tinydroid_core::a64::trap::heard(i) { tell(i); std::process::abort() }));
+    std::panic::set_hook(Box::new(move |i| if !tinydroid_core::a64::trap::heard(i) { tell(i); tally::panicked(i); std::process::abort() }));
     os::init();
     #[cfg(all(feature = "trace", unix))]
     if std::env::var("TINYDROID_HEAP").is_ok() { prof::begin(); }
@@ -229,7 +233,7 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     let mut raw: Vec<String> = vec![];
-    let mut noadb = false;
+    let (mut noadb, mut tv) = (false, false);
     let mut jit = std::env::var("TINYDROID_JIT").map_or(true, |v| v != "0");
     #[cfg(windows)]
     let (mut pick, mut off, mut check, mut probe) = (None, false, None, None);
@@ -237,7 +241,7 @@ fn main() {
         let v = a.get(i + 1).cloned().unwrap_or_default();
         i += 2;
         match a[i - 2].as_str() {
-            "--size" => { let (w, h) = v.split_once('x').unwrap(); o.cfg.w = w.parse().unwrap(); o.cfg.h = h.parse().unwrap(); }
+            "--size" => { let (w, h) = v.split_once('x').unwrap_or((v.as_str(), "")); o.cfg.w = num("--size", w); o.cfg.h = num("--size", h); }
             "--program" => { o.program = true; i -= 1; }
             "--no-pack" => { o.nopack = true; i -= 1; }
             "--no-jit" => { jit = false; i -= 1; }
@@ -259,11 +263,12 @@ fn main() {
             "--probe" => probe = Some(v),
             #[cfg(windows)]
             "--offline" => { off = true; i -= 1; }
-            "--no-stats" => { tally::off(); i -= 1; }
-            "--dpi" => o.cfg.dpi = v.parse().unwrap(),
+            "--no-stats" | "--no-telemetry" => { tally::off(); i -= 1; }
+            "--dpi" => o.cfg.dpi = num("--dpi", &v),
             "--fps" => o.cfg.props.push(("tinydroid.fps".into(), v.parse::<u32>().unwrap_or(0).to_string())),
             "--console" => { o.console = true; i -= 1; }
             "--game" | "--no-game" => { o.cfg.props.push(("tinydroid.game".into(), if a[i - 2] == "--game" { "on" } else { "off" }.into())); i -= 1; }
+            "--tv" => { o.cfg.props.push(("tinydroid.tv".into(), "1".into())); tv = true; i -= 1; }
             "--landscape" => { o.cfg.props.push(("tinydroid.rotate".into(), "1".into())); i -= 1; }
             "--script" => o.script = v,
             "--sys" => o.sys = v,
@@ -271,19 +276,19 @@ fn main() {
             "--share" => o.share = v,
             // these are for tests, and a package does not know them
             "--dex" if cfg!(feature = "trace") => o.dex = v,
-            "--log" => o.quiet = v.parse().unwrap(),
+            "--log" => o.quiet = num("--log", &v),
             "--locale" => o.speaks = Some(v),
             "--sim" => o.cfg.sim = if v == "none" { String::new() } else { v.to_lowercase() },
-            "--budget" => o.cfg.budget_mb = v.parse().unwrap(),
+            "--budget" => o.cfg.budget_mb = num("--budget", &v),
             "--app" => o.apps.push(v),
             "--open" => o.open = Some(v),
             // it comes from outside: whatever stands behind it is a part of it and no option
             "--link" => { o.link = Some(a[i - 1..].join(" ")); break; }
-            "--age" => o.age = v.parse().unwrap(),
+            "--age" => o.age = num("--age", &v),
             "--net" => { o.cfg.net = true; i -= 1; }
             // (what an app under development or a test asks for; what the device says about itself is not to be chosen)
             "--prop" => { let (k, x) = v.split_once('=').unwrap_or((&v, "")); if !k.starts_with("debug.") && !k.starts_with("log.") { eprintln!("--prop sets debug.* and log.*, and nothing else"); std::process::exit(2); } o.cfg.props.push((k.into(), x.into())); }
-            "--serve" => o.serve = Some(v.parse().unwrap()),
+            "--serve" => o.serve = Some(num("--serve", &v)),
             "--fds" => o.fds = Some(v),
             "--proxy" => o.proxy = Some(v),
             "--565" => { o.cfg.rgb565 = true; i -= 1; }
@@ -295,6 +300,11 @@ fn main() {
             s if s.starts_with("--") => { eprintln!("unknown option {s}\n{FIRST}{HELP}"); std::process::exit(2); }
             s => { o.apk = s.into(); i -= 1; }
         }
+    }
+    // a television lies, and is as big for an app whatever it is made of: 960x540 dp
+    if tv {
+        if !a.iter().any(|x| x == "--size") { (o.cfg.w, o.cfg.h) = (1920, 1080); }
+        if !a.iter().any(|x| x == "--dpi") { o.cfg.dpi = o.cfg.w.min(o.cfg.h) * 160 / 540; }
     }
     // the system image lies next to the program, or at the top of the source tree
     let exe = std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_path_buf())).unwrap_or_default();
@@ -315,6 +325,14 @@ fn main() {
     let _ = jit;
     #[cfg(windows)]
     if o.window && o.sys.is_empty() && !home.join("image/system").exists() { let me = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or("tinydroid.exe".into()); os::window::say(&[&tr!("The folder \"image\" is missing. It belongs next to {0}.", me), &tr!("Extract the whole ZIP file to a folder first, then start {0} from there.", me)]); std::process::exit(1); }
+    // a wrong name on the command line. (With --open somebody goes on who has started already, and the file may have gone since.)
+    if let (Some(f), true) = ([&o.apk].into_iter().chain(&o.apps).find(|f| !f.is_empty() && !std::path::Path::new(f.as_str()).exists()), o.open.is_none()) {
+        let t = tr!("There is no file {0}.", f);
+        eprintln!("{t}");
+        #[cfg(windows)]
+        if o.window { os::window::say(&[&t]); }
+        std::process::exit(2);
+    }
     if o.sys.is_empty() { o.sys = at("image"); }
     one::claim(&mut o, !raw.is_empty() || a.iter().any(|x| x == "--script"));
     let mended = if o.dex.is_empty() && !o.program { own::mend(&o.sys) } else { None };
@@ -374,7 +392,8 @@ fn run(mut o: Opt, raw: Vec<String>) -> Result<(), String> {
     // (a program, or another app of the same device, comes later than that)
     if o.age == 0. && !o.program { old::adopt(&o.data); }
     // language, time zone and clock are those of this computer, unless somebody has chosen others for the device or just for this time
-    o.cfg.here(os::languages(), os::zone(), os::hours(), &disk::text(format!("{}/data/system/prefs", o.data)).unwrap_or_default());
+    // (`--locale` is the language of the computer for this run, so "Same as the computer" in the settings comes back to it)
+    o.cfg.here(o.speaks.clone().unwrap_or_else(os::languages), os::zone(), os::hours(), &disk::text(format!("{}/data/system/prefs", o.data)).unwrap_or_default());
     if let Some(l) = &o.speaks { o.cfg.locale = l.clone(); }
     // the settings of the device can say so, too
     if chosen(&o.data, "safe=1") { disk::SAFE.store(true, std::sync::atomic::Ordering::Relaxed); }
@@ -435,8 +454,8 @@ fn run(mut o: Opt, raw: Vec<String>) -> Result<(), String> {
     for a in &o.apps { let p = std::path::Path::new(a); let mut n = p.file_stem().map_or("app".into(), |x| x.to_string_lossy().into_owned()); if n == "base" { n = p.parent().and_then(|x| x.file_name()).map_or(n, |x| x.to_string_lossy().into_owned()); } lend(&mut fs, a, &n); }
     if !lent.is_empty() { o.cfg.props.push(("tinydroid.lent".into(), lent.join("/"))); }
     if let Some(g) = &o.open { guest = g.clone(); }
-    // (only the home screen gets to know the key)
-    if let (Some(s), true) = (tally::begin(&o.data), guest.is_empty()) { o.cfg.props.push(("tinydroid.stats".into(), s)); }
+    // (only the home screen gets to know the key, and sees what waits to be sent)
+    if let (Some(s), true) = (tally::begin(&o.data), guest.is_empty()) { o.cfg.props.push(("tinydroid.stats".into(), s)); vault::HOME.store(true, std::sync::atomic::Ordering::Relaxed); }
     card::of(&o.data, apk(&guest));
     if !raw.is_empty() {
         // plain runtime: --raw LMain; file.dex
@@ -479,7 +498,7 @@ fn run(mut o: Opt, raw: Vec<String>) -> Result<(), String> {
     if o.window { return window(o, m, guest, t0, sound, adb); }
     // names of the windows that were drawn, for "until"
     let drawn = std::cell::RefCell::new(String::new());
-    // where one could tap, for "jelajah"
+    // where one could tap, for "roam"
     let spots = std::cell::RefCell::new(String::new());
     let mut opened: Option<Vec<u32>> = None;
     // when the first of them was there, and the work until then
@@ -495,7 +514,7 @@ fn run(mut o: Opt, raw: Vec<String>) -> Result<(), String> {
                 if let Event::Other(s) = &e { if s.starts_with("spots ") { *spots.borrow_mut() = s.clone(); continue; } }
                 println!("{:7.3} {:?}", t0.elapsed().as_secs_f64(), e);
                 if let Event::Drawn(n) = &e { fell(m, None); drawn.borrow_mut().push_str(n); if first.get().1 == 0 { first.set((m.vm.host.now(), os::spent())); } }
-                let to = match e { Event::Home => String::new(), Event::Open(x) => x, Event::Crash(_) => { tally::crashed(); continue; } _ => continue };
+                let to = match e { Event::Home => String::new(), Event::Open(x) => x, Event::Crash(_) => { tally::crashed(m, false); continue; } _ => continue };
                 // one app at a time: the next one gets a process without any past
                 let left = end.saturating_sub(m.vm.host.now()) / 1_000_000;
                 let rest = std::iter::once(format!("wait {left}")).chain(cmds[at.get() + 1..].iter().cloned()).collect::<Vec<_>>().join("; ");
@@ -559,9 +578,9 @@ fn run(mut o: Opt, raw: Vec<String>) -> Result<(), String> {
             "until" => { let e = m.vm.host.now() + f(2).max(1000.) as u64 * 1_000_000; while m.vm.host.now() < e && !drawn.borrow().contains(w[1]) { run_for(&mut m, 50, false); } drawn.borrow_mut().clear(); }
             "tap" => { hand!().touch(0, f(1), f(2)); run_for(&mut m, 60, false); hand!().touch(1, f(1), f(2)); run_for(&mut m, 300, false); }
             "press" => { hand!().touch(0, f(1), f(2)); run_for(&mut m, f(3) as u64, false); }
-            // how long until the picture of a finger that comes at any moment is there, whatever the device does just then: "jari <many> <x y> <x y> <from> <to>": a tap on the
+            // how long until the picture of a finger that comes at any moment is there, whatever the device does just then: "finger <many> <x y> <x y> <from> <to>": a tap on the
             // first place gives it work, `from` to `to` ms later one comes to the second
-            "jari" => {
+            "finger" => {
                 let (n, mut v) = (f(1).max(1.) as u64, vec![]);
                 for k in 0..n {
                     let t0 = m.vm.host.now();
@@ -577,19 +596,19 @@ fn run(mut o: Opt, raw: Vec<String>) -> Result<(), String> {
                 }
                 let all = v.iter().map(|t| format!("{t:.1}")).collect::<Vec<_>>().join(" ");
                 v.sort_by(f64::total_cmp);
-                println!("{:7.3} jari {n}: median {:.1} ms, worst {:.1} ms: {all}", t0.elapsed().as_secs_f64(), v[v.len() / 2], v[v.len() - 1]);
+                println!("{:7.3} finger {n}: median {:.1} ms, worst {:.1} ms: {all}", t0.elapsed().as_secs_f64(), v[v.len() / 2], v[v.len() - 1]);
             }
             "release" => { hand!().touch(1, f(1), f(2)); run_for(&mut m, 50, false); }
             "swipe" => { let n = (f(5).max(50.) / 16.) as i32; hand!().touch(0, f(1), f(2)); for k in 1..=n { run_for(&mut m, 16, false); let t = k as f32 / n as f32; hand!().touch(2, f(1) + (f(3) - f(1)) * t, f(2) + (f(4) - f(2)) * t); } hand!().touch(1, f(3), f(4)); run_for(&mut m, 30, false); if opened.is_some() { run_for(&mut m, 600, false); if !opened.as_ref().is_some_and(|t| roam::other(&mut m, t, &mut run_for)) { opened = None; } } }
-            // somebody who does not know the app: so many taps, swipes, words and keys at random, always the same ones for the same number. "jelajah <many> <number> <package>"
-            "jelajah" => { hand!(); roam::roam(&mut m, &w[1..], &spots, &mut run_for); }
+            // somebody who does not know the app: so many taps, swipes, words and keys at random, always the same ones for the same number. "roam <many> <number> <package>"
+            "roam" => { hand!(); roam::roam(&mut m, &w[1..], &spots, &mut run_for); }
             // taps on something and presses back afterwards, if there was something that opened: "open <x> <y>" ... "back"
             // another app, as from the home screen; one that is in front already stays as it is
             "app" => { m.tell("Ltinydroid/Look;", "app(Ljava/lang/String;)V", w.get(1).copied().unwrap_or("")); run_for(&mut m, 100, false); }
             "open" => { hand!(); opened = roam::open(&mut m, f(1), f(2), &mut run_for); }
             "back" => if opened.take().is_some_and(|t| roam::other(&mut m, &t, &mut run_for)) { hand!().key(0, 4); hand!().key(1, 4); run_for(&mut m, 700, false); },
             // the main thread of the app waits for something that never comes, as when two threads wait for each other
-            "diam" => m.hush(),
+            "hang" => m.hush(),
             "key" => { hand!().key(0, f(1) as i32); hand!().key(1, f(1) as i32); run_for(&mut m, 100, false); }
             "text" => { hand!().text(c[4..].trim()); run_for(&mut m, 100, false); }
             // what an input method is working on
@@ -598,6 +617,8 @@ fn run(mut o: Opt, raw: Vec<String>) -> Result<(), String> {
             "game" => { m.game(w.get(1).copied().unwrap_or("on")); run_for(&mut m, 50, false); }
             // held another way, for apps that do not mind
             "rotate" => { m.turn(w.get(1).copied().unwrap_or("")); run_for(&mut m, 100, false); }
+            // the keyboard of whoever sits at the window: down (0) or up (1), and what the key does in this app
+            "board" => { hand!().board(f(1) as i32, f(2) as i32, f(3) as i32); run_for(&mut m, 30, false); }
             "hold" => { hand!().key(0, f(1) as i32); run_for(&mut m, f(2) as u64, false); hand!().key(1, f(1) as i32); run_for(&mut m, 30, false); }
             "views" => { hand!().tell("Ltinydroid/Look;", "views(Ljava/lang/String;)V", c[5..].trim()); run_for(&mut m, 100, false); }
             "trim" => m.vm.trim_memory(),
@@ -633,7 +654,7 @@ fn run(mut o: Opt, raw: Vec<String>) -> Result<(), String> {
             }
             "cold" => match cold::stats() { Some((k, b, h, c)) => println!("{:7.3} pages open {} KiB, locked {} KiB, packed {} KiB into {} ({} held), zero {} KiB; {c:?}, {} ms, loop {} ms, all {} ms", t0.elapsed().as_secs_f64(), k[0] * 4, k[1] * 4, k[2] * 4, b >> 10, h >> 10, k[3] * 4, m.cooled() / 1_000_000, os::alone() / 1_000_000, os::spent() / 1_000_000), None => println!("no packing of cold memory") },
             #[cfg(feature = "trace")]
-            "pemilik" => println!("{}", m.vm.keepers(if f(1) > 0. { f(1) as u64 } else { 1024 } << 10, if f(2) > 0. { f(2) as usize } else { 16 })),
+            "keepers" => println!("{}", m.vm.keepers(if f(1) > 0. { f(1) as u64 } else { 1024 } << 10, if f(2) > 0. { f(2) as usize } else { 16 })),
             // what the stacks of native code keep: below the place where a thread stands is only what it once had there
             #[cfg(all(feature = "trace", target_os = "linux"))]
             "stacks" => {
@@ -658,16 +679,16 @@ fn run(mut o: Opt, raw: Vec<String>) -> Result<(), String> {
             #[cfg(feature = "trace")]
             "say" => println!("== {}", w[1..].join(" ")),
             #[cfg(feature = "trace")]
-            "pacu" => cold::PACE.store(w.get(1).and_then(|n| n.parse().ok()).unwrap_or(0), std::sync::atomic::Ordering::Relaxed),
+            "pace" => cold::PACE.store(w.get(1).and_then(|n| n.parse().ok()).unwrap_or(0), std::sync::atomic::Ordering::Relaxed),
             #[cfg(feature = "trace")]
-            "ongkos" => print!("{}", cold::price()),
+            "cost" => print!("{}", cold::price()),
             #[cfg(feature = "trace")]
-            "jejak" => cold::trail(w.get(1).copied(), m.vm.host.now()),
+            "trail" => cold::trail(w.get(1).copied(), m.vm.host.now()),
             #[cfg(feature = "trace")]
-            "salin" => cold::dump(w.get(1).unwrap_or(&"/tmp/salin")),
+            "dump" => cold::dump(w.get(1).unwrap_or(&"/tmp/dump")),
             // the tables about classes: how much there is of each, and how much of that is in memory
             #[cfg(feature = "trace")]
-            "tabel" => {
+            "tables" => {
                 let mut l: Vec<(&str, [usize; 2])> = vec![];
                 let open = cold::open_pages();
                 let mut pages = std::collections::HashSet::new();
@@ -679,16 +700,16 @@ fn run(mut o: Opt, raw: Vec<String>) -> Result<(), String> {
                     for p in a >> 12..=(a + b - 1) >> 12 { if (open.contains(&p) || cold::state(p << 12).map_or(true, |s| s.0 != 0)) && pages.insert(p) { l[k].1[1] += 4096; } }
                 }
                 let t = l.iter().fold([0; 2], |t, x| [t[0] + x.1[0], t[1] + x.1[1]]);
-                println!("{:7.3} tabel{}: {:.1} MB, open {:.1} MB; {}\n  {}", t0.elapsed().as_secs_f64(), w.get(1).map_or(String::new(), |n| format!(" {n}")), t[0] as f64 / 1048576., t[1] as f64 / 1048576., l.iter().map(|(n, x)| format!("{n} {}/{}", x[1] >> 10, x[0] >> 10)).collect::<Vec<_>>().join(", "), m.vm.near.report());
+                println!("{:7.3} tables{}: {:.1} MB, open {:.1} MB; {}\n  {}", t0.elapsed().as_secs_f64(), w.get(1).map_or(String::new(), |n| format!(" {n}")), t[0] as f64 / 1048576., t[1] as f64 / 1048576., l.iter().map(|(n, x)| format!("{n} {}/{}", x[1] >> 10, x[0] >> 10)).collect::<Vec<_>>().join(", "), m.vm.near.report());
             }
             #[cfg(all(feature = "trace", unix, target_pointer_width = "64"))]
-            "lubang" => print!("{}{}", cold::holes(), tinydroid_core::a64::blok::report()),
+            "holes" => print!("{}{}", cold::holes(), tinydroid_core::a64::blocks::report()),
             #[cfg(feature = "trace")]
-            "isi" => {
+            "contents" => {
                 // what the memory is made of at this moment
                 let k: Vec<u8> = m.vm.heap.regions.iter().map(|r| if r.pinned { 6 } else { r.kind }).collect();
                 let (rss, files) = os::resident();
-                println!("{:7.3} isi: rss {:.1}, files {:.1}\n{}", t0.elapsed().as_secs_f64(), rss as f64 / 1024.0, files as f64 / 1024.0, cold::exact(&k, &["none", "free", "young", "old", "large", "large", "pinned"]));
+                println!("{:7.3} contents: rss {:.1}, files {:.1}\n{}", t0.elapsed().as_secs_f64(), rss as f64 / 1024.0, files as f64 / 1024.0, cold::exact(&k, &["none", "free", "young", "old", "large", "large", "pinned"]));
                 println!("{}", tinydroid_core::machine::made_of(&mut m.vm, rss, files, 0));
             }
             // what takes memory besides the places whose pages are packed: tables with a name first, then whatever else is mapped
@@ -768,6 +789,7 @@ fn run(mut o: Opt, raw: Vec<String>) -> Result<(), String> {
                 let d = tinydroid_core::gfx::image::encode_png(sw, sh, false, &|x, y| px[y * sw + x]);
                 std::fs::write(w[1], d).map_err(|e| e.to_string())?;
                 println!("{:7.3} saved {}", t0.elapsed().as_secs_f64(), w[1]);
+                if let Some(s) = m.veiled() { println!("{:7.3} {s}", t0.elapsed().as_secs_f64()); }
             }
             "mem" => { mem(&mut m, c[3..].trim()); if std::env::var_os("TINYDROID_GC_COUNT").is_some() { print!("{}", m.vm.gc_report()); } }
             "io" => println!("{:7.3} {}{}", t0.elapsed().as_secs_f64(), wrote(), disk::report(f(1).max(12.) as usize)),
@@ -805,7 +827,7 @@ fn run(mut o: Opt, raw: Vec<String>) -> Result<(), String> {
             #[cfg(feature = "trace")]
             "pcs" => { tinydroid_core::a64::hle::holders::pcs(&mut m.vm, 0); run_for(&mut m, f(1) as u64, false); println!("{}", tinydroid_core::a64::hle::holders::pcs(&mut m.vm, 60)); }
             #[cfg(all(unix, feature = "trace", target_arch = "x86_64"))]
-            "siapa" => { let on = w.get(1) == Some(&"on"); let l = if on { vec![] } else { let mut l: Vec<(String, usize, usize)> = m.vm.places().into_iter().map(|(n, a, b)| (n.into(), a, b)).collect(); l.extend(tinydroid_core::a64::hle::holders::places(&mut m.vm)); l }; prof::siapa(on, &std::env::var("TINYDROID_SIAPA").unwrap_or("/tmp/siapa.txt".into()), &|ip| tinydroid_core::dj::place(&m.vm, ip), &|| l.clone()) }
+            "who" => { let on = w.get(1) == Some(&"on"); let l = if on { vec![] } else { let mut l: Vec<(String, usize, usize)> = m.vm.places().into_iter().map(|(n, a, b)| (n.into(), a, b)).collect(); l.extend(tinydroid_core::a64::hle::holders::places(&mut m.vm)); l }; prof::who(on, &std::env::var("TINYDROID_WHO").unwrap_or("/tmp/who.txt".into()), &|ip| tinydroid_core::dj::place(&m.vm, ip), &|| l.clone()) }
             #[cfg(all(feature = "trace", unix))]
             "cpu" => { prof::VM.store(&mut *m.vm, std::sync::atomic::Ordering::Relaxed); prof::cpu(w.get(1) == Some(&"on"), &std::env::var("TINYDROID_CPU").unwrap_or("/tmp/cpu.txt".into()), &|ip| { #[cfg(target_arch = "x86_64")] { tinydroid_core::dj::place(&m.vm, ip) } #[cfg(not(target_arch = "x86_64"))] { let _ = ip; None } }); if w.get(1) != Some(&"on") { prof::java(&|k| m.vm.mpretty(k), f(2).max(40.) as usize); } }
             #[cfg(unix)]
@@ -841,7 +863,7 @@ fn run(mut o: Opt, raw: Vec<String>) -> Result<(), String> {
 /// than usual. How many, if that is so.
 #[cfg(windows)]
 fn sharp(o: &Opt, data: &str) -> Option<(i32, i32, i32)> {
-    if std::env::args().any(|a| a == "--size") { return None; }
+    if std::env::args().any(|a| a == "--size" || a == "--tv") { return None; }
     let app = apk(o.open.as_deref()?);
     let what = disk::text(format!("{data}/data/system/apps/{}.txt", app.get(1..)?.replace('/', "-"))).ok()?;
     let set = disk::text(format!("{data}/data/system/prefs")).ok()?;
@@ -850,7 +872,7 @@ fn sharp(o: &Opt, data: &str) -> Option<(i32, i32, i32)> {
     let lies = set.lines().find_map(|l| l.strip_prefix(&format!("sharp.{pkg}=")))? == "2";
     if has("gl=cpu") || has("game=off") || !card::trusted() { return None; }
     let most = (if has(&format!("full.{pkg}=1")) { os::window::most() } else { os::window::shows(lies) })?;
-    // the card could not keep up with so many (`Setelan.heavy`), maybe only while the computer lived on its battery
+    // the card could not keep up with so many (`Prefs.heavy`), maybe only while the computer lived on its battery
     let slow = |k: &str| set.lines().find_map(|l| l.strip_prefix(&format!("{k}.{pkg}="))?.parse::<i32>().ok());
     let slow = slow("heavy").into_iter().chain(os::battery().and_then(|_| slow("heavy-battery"))).min();
     match slow { Some(n) if most.0 >= n => os::window::less(n), _ => Some(most) }
@@ -877,7 +899,7 @@ fn window_first(o: &mut Opt) -> Result<(), String> {
     os::guard();
     if o.quiet == 4 { o.quiet = 5; }
     if o.cfg.net { o.cfg.net = disk::text(format!("{d}\\network")).map_or(true, |s| s.trim() != "0"); }
-    if !std::env::args().any(|a| a == "--size") { let (x, y, z) = w::fit(); o.cfg.w = x; o.cfg.h = y; if !std::env::args().any(|a| a == "--dpi") { o.cfg.dpi = z; } }
+    if !std::env::args().any(|a| a == "--size" || a == "--tv") { let (x, y, z) = w::fit(); o.cfg.w = x; o.cfg.h = y; if !std::env::args().any(|a| a == "--dpi") { o.cfg.dpi = z; } }
     if let Some((x, y, z)) = sharp(o, &d) { o.cfg.w = x; o.cfg.h = y; o.cfg.dpi = z; }
     w::open(o.cfg.w, o.cfg.h, o.cfg.net);
     w::dots(o.cfg.dpi);
@@ -888,7 +910,7 @@ fn details() -> &'static str { tr!("The details are in the storage folder, in th
 /// An app has crashed (which, why; without a reason it did not answer any more and opens again): its process ends in a moment, so the next one, which is the home screen, tells the user.
 fn fell(m: &mut Machine, what: Option<(&str, &str)>) {
     if let Some((app, why)) = what {
-        tally::crashed();
+        tally::crashed(m, why.is_empty());
         let at = apk(app);
         // what it is called on the home screen, if that has ever looked into it
         let known = at.get(1..).and_then(|k| m.vm.ext.files.slurp(&format!("/data/system/apps/{}.txt", k.replace('/', "-")))).and_then(|t| String::from_utf8_lossy(&t).lines().nth(2).map(String::from)).filter(|n| !n.is_empty());
@@ -911,11 +933,11 @@ fn window(o: Opt, mut m: Machine, guest: String, t0: std::time::Instant, sound: 
     let (mut behind, mut heavy) = (0u32, false);
     let mut close: Option<std::time::Instant> = None;
     // what became of the app before this one
-    let mut died = o.died.as_ref().map(|c| tr!("The app stopped while opening (code {0}).", c)).or_else(|| Some(match (o.rose? == os::STUCK, o.open.is_some()) {
+    let mut died = o.died.as_ref().map(|c| tr!("The app stopped while opening (code {0}).", c)).or_else(|| Some(match (o.rose?.0 == os::STUCK, o.open.is_some()) {
         (true, true) => tr!("The app got stuck and was opened again."), (true, false) => tr!("The app got stuck."),
         (false, true) => tr!("The app stopped because of an error and was opened again."), (false, false) => tr!("The app stopped because of an error."),
     }.to_string()));
-    if died.is_some() { tally::crashed(); }
+    if let Some((code, at)) = o.died.as_ref().map(|c| (u32::from_str_radix(c, 16).unwrap_or(0), 0)).or(o.rose) { tally::broke(code, at); }
     let mut talk = if o.console { console::Talk::new(&mut m, o.from) } else { None };
     // what this process was started with, without what was for it alone
     let same = || { let (mut v, mut a) = (vec![], std::env::args().skip(1)); while let Some(x) = a.next() { if ["--open", "--age", "--from", "--adb-fds", "--died", "--rose"].contains(&x.as_str()) { a.next(); } else if x == "--link" { break; } else { v.push(x); } } v };
@@ -931,13 +953,14 @@ fn window(o: Opt, mut m: Machine, guest: String, t0: std::time::Instant, sound: 
         v.extend(same());
         if let Some(a) = adb { a.finish(m); v.push("--adb-fds".into()); v.push(a.keep()); }
         leave(m);
+        tally::next(m, apk(to));
         std::env::set_var("TINYDROID_LEFT", format!("{from} {}", w::ms()));
         w::next(&v)
     };
     let end = |m: &mut Machine| -> ! { leave(m); w::quit() };
-    let break_it = o.cfg.props.iter().find(|p| p.0 == "debug.jatuh").and_then(|p| p.1.split_once(',')).and_then(|(k, s)| Some((k.to_string(), s.parse::<f64>().ok()?)));
+    let break_it = o.cfg.props.iter().find(|p| p.0 == "debug.crash").and_then(|p| p.1.split_once(',')).and_then(|(k, s)| Some((k.to_string(), s.parse::<f64>().ok()?)));
     w::run(&mut || {
-        if let Some((k, s)) = &break_it { if o.died.is_none() && o.rose.is_none() && w::shown() && t0.elapsed().as_secs_f64() - o.age > *s { if k == "diam" { m.hush(); } else { os::check::break_it(k); } } }
+        if let Some((k, s)) = &break_it { if o.died.is_none() && o.rose.is_none() && w::shown() && t0.elapsed().as_secs_f64() - o.age > *s { if k == "hang" { m.hush(); } else { os::check::break_it(k); } } }
         let d = m.step(8_000_000);
         link::turn(&mut m, &o.data);
         one::look(&mut m);
@@ -951,7 +974,7 @@ fn window(o: Opt, mut m: Machine, guest: String, t0: std::time::Instant, sound: 
                 Event::Other(s) if s.starts_with("mute ") => os::MUTE.store(s.ends_with('1') as u32, std::sync::atomic::Ordering::Relaxed),
                 Event::Other(s) if s == "pick" => w::pick(None),
                 Event::Other(s) if s.starts_with("fps ") => w::fps(s[4..].parse().unwrap_or(0)),
-                Event::Other(s) if s.starts_with("penuh ") => w::full(s.ends_with('1')),
+                Event::Other(s) if s.starts_with("full ") => w::full(s.ends_with('1')),
                 Event::Other(s) if s.starts_with("typing ") => w::typing(s.ends_with('1')),
                 Event::Other(s) if s.starts_with("caret ") => { let v: Vec<i32> = s.split(' ').filter_map(|n| n.parse().ok()).collect(); if let [l, t, r, b] = v[..] { w::caret(l, t, r, b); } }
                 Event::Other(s) if s.starts_with("chosen ") => w::chosen(match &s[7..] { "on" => 1, "off" => 2, _ => 0 }),
@@ -968,11 +991,11 @@ fn window(o: Opt, mut m: Machine, guest: String, t0: std::time::Instant, sound: 
                 Ask::Say(t) => { tinydroid_core::fw::sysui::toast(&mut m.vm, &t, 5000); }
                 Ask::Fps(n) => m.fps(n),
                 Ask::Turn => m.turn(""),
-                Ask::Meter => m.tell("Ltinydroid/Setelan;", "meter(Ljava/lang/String;)V", ""),
+                Ask::Meter => m.tell("Ltinydroid/Prefs;", "meter(Ljava/lang/String;)V", ""),
                 Ask::Full(on) => {
                     let (x, y) = m.size();
                     let card = on && w::playing() && w::grows(x, y) && tinydroid_core::gl::host::who().is_some();
-                    m.tell("Ltinydroid/Setelan;", "full(Ljava/lang/String;)V", if card { "1 gpu" } else if on { "1" } else { "0" });
+                    m.tell("Ltinydroid/Prefs;", "full(Ljava/lang/String;)V", if card { "1 gpu" } else if on { "1" } else { "0" });
                     if card && w::most().map_or(false, |s| s.0 > o.cfg.w) { tinydroid_core::fw::sysui::toast(&mut m.vm, tr!("The next time you open this game, its picture will be as sharp as the monitor. F11 brings the window back."), 6000); }
                 }
                 Ask::Game(how) => m.game(how),
@@ -993,11 +1016,11 @@ fn window(o: Opt, mut m: Machine, guest: String, t0: std::time::Instant, sound: 
             let (x, y) = m.size();
             coarse = if w::coarse() { coarse + 1 } else { 0 };
             let n = drawn.max(if x > y { 2 } else { 1 });
-            if n > drawn || coarse == 8 { drawn = n; m.tell("Ltinydroid/Setelan;", "card(Ljava/lang/String;)V", &format!("{n}{}", if coarse == 8 { " coarse" } else { "" })); }
+            if n > drawn || coarse == 8 { drawn = n; m.tell("Ltinydroid/Prefs;", "card(Ljava/lang/String;)V", &format!("{n}{}", if coarse == 8 { " coarse" } else { "" })); }
             let (seen, late) = tinydroid_core::gl::host::behind();
             // (with 56 pictures a second it is smooth enough, and without any there is nothing to say)
             behind = if late * 2 > seen && seen < 56 { behind + 1 } else { behind.saturating_sub((seen > 0) as u32) };
-            if behind == 30 && !heavy && x.min(y) > w::fit().0 { heavy = true; m.tell("Ltinydroid/Setelan;", "heavy(Ljava/lang/String;)V", &format!("{}{}", x.min(y), if os::battery().is_some() { " battery" } else { "" })); }
+            if behind == 30 && !heavy && x.min(y) > w::fit().0 { heavy = true; m.tell("Ltinydroid/Prefs;", "heavy(Ljava/lang/String;)V", &format!("{}{}", x.min(y), if os::battery().is_some() { " battery" } else { "" })); }
         }
         if now >= next { next = now + std::time::Duration::from_secs(1); let s = os::usage(); let web = tinydroid_core::fw::web::memory(&mut m.vm); w::title(&format!("Tinydroid{}, {} MB RAM{}", if w::playing() { format!(", {}", tr!("game mode")) } else { String::new() }, (s.2 + 512) >> 10, if web == 0 { String::new() } else { format!(" + web {} MB", (web + 512) >> 10) })); }
         // messages wake this loop up, sockets do not: look often while somebody is connected

@@ -8,7 +8,10 @@ B=${TINYDROID_BROWSER:-$(command -v google-chrome-stable google-chrome chromium 
 D=$(mktemp -d); mkdir $D/home; R=; [ "$(id -u)" = 0 ] && { chmod 755 $D; chown nobody $D/home; R="runuser -u nobody --"; }
 python3 tests/web.py > $D/port & S=$!
 while [ ! -s $D/port ]; do sleep 0.05; done
-$R env HOME=$D/home TINYDROID_BROWSER="$B" timeout ${T:-100} "$PWD/target/${P:-debug}/tinydroid" "$PWD/target/web.apk" --sys ${SYS:-image} --data $D/home/root --net --prop debug.port=$(cat $D/port) --log 4 "$@" --script "${SCRIPT:-suite 90000; mem}" > $D/log 2>&1
+run() { $R env HOME=$D/home TINYDROID_BROWSER="$B" timeout ${T:-100} "$PWD/target/${P:-debug}/tinydroid" "$PWD/target/web.apk" --sys ${SYS:-image} --data $D/home/root --net --prop debug.port=$(cat $D/port) --log 4 "$@" --script "${SCRIPT:-suite 90000; mem}" >> $D/log 2>&1; }
+run "$@"
+# a browser that has lost its way: no picture comes after the first start, and the page has to ask once more
+[ $# -gt 0 ] || run --prop debug.web.deaf=1 --prop debug.only=quiet,base,picture
 kill $S
-awk '/Uji: .*FAILED|panick|Crash/ { n = 5; print substr($0, 1, 240); next } n > 0 { n--; print substr($0, 1, 160) }' $D/log
-F=$(grep -c 'Uji: .*: FAILED' $D/log); echo "$(grep -c 'Uji: .*: ok' $D/log) ok, $F failed"; cp $D/log /tmp/web.log; rm -rf $D; [ $F = 0 ]
+awk '/Test: .*FAILED|panick|Crash/ { n = 5; print substr($0, 1, 240); next } n > 0 { n--; print substr($0, 1, 160) }' $D/log
+F=$(grep -c 'Test: .*: FAILED' $D/log); echo "$(grep -c 'Test: .*: ok' $D/log) ok, $F failed"; cp $D/log /tmp/web.log; rm -rf $D; [ $F = 0 ]

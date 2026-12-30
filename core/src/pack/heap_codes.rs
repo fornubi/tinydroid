@@ -1,4 +1,4 @@
-//! Made by tools/dev/kemas-java.rs from the Java heaps of 20 apps. What was packed with other codes cannot be read with these.
+//! Made by tools/dev/pack-java.rs from the Java heaps of 20 apps. What was packed with other codes cannot be read with these.
 use super::heap::Codes;
 pub static CODES: Codes = Codes {
     ml: [3, 1, 0, 0, 2, 2, 0, 0, 2, 0, 2, 0, 2, 2, 2, 2],

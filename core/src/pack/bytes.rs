@@ -2,7 +2,7 @@
 //! of the time that the codes of mod.rs and heap.rs take, for about as many bytes.
 //!
 //! A sequence is a number of literals, a distance and a length, as there. But a page has a byte for each sequence: 256 combinations of the three have a number. They were chosen
-//! by tools/dev/kemas-bytes.rs from the memory of real apps (sets.rs). Where the next byte is does not depend on what this one says, so the processor works on some of them at the
+//! by tools/dev/pack-bytes.rs from the memory of real apps (sets.rs). Where the next byte is does not depend on what this one says, so the processor works on some of them at the
 //! same time, and all that it needs to know about them are 1 KB. What a combination leaves open, the lower bits of a distance or how many times eight bytes more, is in a stream of
 //! bits. Literals are as they are.
 //!

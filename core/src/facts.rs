@@ -74,9 +74,9 @@ pub fn came(vm: &mut Vm, files: &[u32], path: String, with: Option<String>) {
     #[cfg(feature = "trace")]
     if check() { while step(vm, u64::MAX, u64::MAX) == 0 {} }
 }
-/// For tests: TINYDROID_FAKTA=check has them at once, and compares each one that is used with the DEX file
+/// For tests: TINYDROID_FACTS=check has them at once, and compares each one that is used with the DEX file
 #[cfg(feature = "trace")]
-fn check() -> bool { static C: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *C.get_or_init(|| std::env::var("TINYDROID_FAKTA").map_or(false, |v| v == "check")) }
+fn check() -> bool { static C: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *C.get_or_init(|| std::env::var("TINYDROID_FACTS").map_or(false, |v| v == "check")) }
 /// Is it the same as what the file says? For a class that is loaded
 #[cfg(feature = "trace")]
 pub fn prove(d: &Dex, m: u32, at: u32, fixed: bool) {

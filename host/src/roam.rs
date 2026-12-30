@@ -8,8 +8,8 @@ pub fn parts(c: String) -> Vec<String> {
     let w: Vec<&str> = c.split_whitespace().collect();
     let n = |i: usize| w.get(i).and_then(|v| v.parse::<u32>().ok()).unwrap_or(0);
     let many = n(1);
-    if w[0] != "jelajah" || many <= PART { return vec![c]; }
-    (0..many.div_ceil(PART)).map(|k| format!("jelajah {} {} {}", PART.min(many - k * PART), n(2).wrapping_mul(1000).wrapping_add(k), w[3.min(w.len())..].join(" "))).collect()
+    if w[0] != "roam" || many <= PART { return vec![c]; }
+    (0..many.div_ceil(PART)).map(|k| format!("roam {} {} {}", PART.min(many - k * PART), n(2).wrapping_mul(1000).wrapping_add(k), w[3.min(w.len())..].join(" "))).collect()
 }
 /// The hands of a program: core/src/robot.rs
 fn touch(m: &mut Machine, a: i32, x: f32, y: f32) { if let Ok(mut r) = m.robot() { r.touch(a, x, y); } }
@@ -33,7 +33,7 @@ pub fn roam(m: &mut Machine, w: &[&str], spots: &RefCell<String>, run: &mut dyn 
         let (sw, sh) = (m.vm.ext.fw.screen.w as f32, m.vm.ext.fw.screen.h as f32);
         let mut at = |any: &mut dyn FnMut(u32) -> u32| if list.is_empty() || any(5) == 0 { (any(sw as u32) as f32, any(sh as u32) as f32, false) } else { list[any(list.len() as u32) as usize] };
         let what = match any(100) { 86..=92 if w.len() > 3 => 0, k => k };
-        let say = |s: String| println!("{:7.3} jelajah {}: {s}", t0.elapsed().as_secs_f64(), w.get(1).copied().unwrap_or(""));
+        let say = |s: String| println!("{:7.3} roam {}: {s}", t0.elapsed().as_secs_f64(), w.get(1).copied().unwrap_or(""));
         match what {
             0..=49 => { let p = at(&mut any); say(format!("tap {} {}", p.0, p.1)); touch(m, 0, p.0, p.1); run(m, 20 + any(80) as u64, false); touch(m, 1, p.0, p.1); }
             50..=53 => { let p = at(&mut any); say(format!("press {} {}", p.0, p.1)); touch(m, 0, p.0, p.1); run(m, 700, false); touch(m, 1, p.0, p.1); }

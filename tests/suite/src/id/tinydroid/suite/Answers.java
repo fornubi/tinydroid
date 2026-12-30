@@ -43,7 +43,7 @@ class Answers {
     }
     /** Stays until somebody else ends it */
     public static class Stays extends Activity { static volatile Stays me; @Override protected void onCreate(Bundle b) { super.onCreate(b); me = this; } }
-    /** Keeps something and has all of it forgotten: tests/pergi.sh */
+    /** Keeps something and has all of it forgotten: tests/away.sh */
     public static class Forgets extends Activity {
         @Override protected void onCreate(Bundle b) {
             super.onCreate(b);
@@ -51,6 +51,22 @@ class Answers {
             // (the system ends whoever asks for this, so what there is to say comes first)
             try { Log.i("Forgets", "forgets: " + (f.createNewFile() ? "new" : "old")); if (!getSystemService(ActivityManager.class).clearApplicationUserData() || f.exists()) Log.i("Forgets", "forgets: not a thing"); } catch (java.io.IOException e) { Log.i("Forgets", "forgets: " + e); }
         }
+    }
+
+    /** Its job waits longer than somebody stays here. */
+    public static class Waits extends Activity {
+        @Override protected void onCreate(Bundle b) {
+            super.onCreate(b);
+            android.app.job.JobScheduler j = getSystemService(android.app.job.JobScheduler.class);
+            boolean there = j.getPendingJob(31) != null;
+            PersistableBundle e = new PersistableBundle(); e.putLong("at", System.currentTimeMillis());
+            if (!there) j.schedule(new android.app.job.JobInfo.Builder(31, new ComponentName(this, Later.class)).setMinimumLatency(8000).setExtras(e).build());
+            Log.i("Waits", "waits: " + (there ? "still" : "new"));
+        }
+    }
+    public static class Later extends android.app.job.JobService {
+        @Override public boolean onStartJob(android.app.job.JobParameters p) { Log.i("Waits", "waits: begins after " + (System.currentTimeMillis() - p.getExtras().getLong("at"))); return false; }
+        @Override public boolean onStopJob(android.app.job.JobParameters p) { return false; }
     }
 
     static <T extends View> T find(View v, Class<T> c) { if (c.isInstance(v)) return c.cast(v); if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) { T x = find(((ViewGroup) v).getChildAt(i), c); if (x != null) return x; } return null; }
@@ -74,11 +90,11 @@ class Answers {
             eq(m.getSearchableInfo(to).getSearchActivity(), to); eq(m.getSearchableInfo(new ComponentName(s, Stays.class)), null);
             SearchableInfo i = m.getSearchableInfo(s.getComponentName()); eq(i.getSearchActivity(), to); eq(s.getString(i.getHintId()), "What to look for"); eq(i.getSuggestAuthority(), "id.tinydroid.suite.hints");
             // the box of Android: what one types brings suggestions, and Enter brings it to that activity
-            Buku.until(s, () -> s.hasWindowFocus() && Touch.windows().size() == 1); s.runOnUiThread(s::onSearchRequested);
-            SearchView[] v = { null }; Buku.until(s, () -> { for (View w : Touch.windows()) if (find(w, SearchView.class) != null) v[0] = find(w, SearchView.class); return v[0] != null && v[0].hasWindowFocus(); });
-            s.runOnUiThread(() -> v[0].setQuery("ap", false)); Buku.until(s, () -> v[0].getSuggestionsAdapter() != null && v[0].getSuggestionsAdapter().getCount() == 2);
+            Phonebook.until(s, () -> s.hasWindowFocus() && Touch.windows().size() == 1); s.runOnUiThread(s::onSearchRequested);
+            SearchView[] v = { null }; Phonebook.until(s, () -> { for (View w : Touch.windows()) if (find(w, SearchView.class) != null) v[0] = find(w, SearchView.class); return v[0] != null && v[0].hasWindowFocus(); });
+            s.runOnUiThread(() -> v[0].setQuery("ap", false)); Phonebook.until(s, () -> v[0].getSuggestionsAdapter() != null && v[0].getSuggestionsAdapter().getCount() == 2);
             s.runOnUiThread(() -> v[0].setQuery("apple", true)); Intent g = Finder.got.poll(10, TimeUnit.SECONDS); eq(g.getAction() + " " + g.getStringExtra(SearchManager.QUERY), Intent.ACTION_SEARCH + " apple");
-            Buku.until(s, () -> s.hasWindowFocus() && Touch.windows().size() == 1);
+            Phonebook.until(s, () -> s.hasWindowFocus() && Touch.windows().size() == 1);
         });
         s.test("a display that an app makes for itself", () -> {
             DisplayManager m = s.getSystemService(DisplayManager.class); int before = m.getDisplays().length; ImageReader r = ImageReader.newInstance(120, 80, PixelFormat.RGBA_8888, 3);
@@ -101,10 +117,10 @@ class Answers {
                 colours(r, 50, new int[] { 10, 45, 60, 100 }, 0xff00aa00, 0xff336699, 0xffffcc00, 0xff336699);
                 s.runOnUiThread(() -> p[0].dismiss()); colours(r, 50, new int[] { 10, 60 }, 0xff00aa00, 0xff336699);
                 // it goes, and what was on it goes with it
-                d.release(); Buku.until(s, () -> !w[0].isShowing()); eq(m.getDisplay(id) == null && m.getDisplays().length == before, true);
+                d.release(); Phonebook.until(s, () -> !w[0].isShowing()); eq(m.getDisplay(id) == null && m.getDisplays().length == before, true);
             } finally { d.release(); r.close(); }
             // nobody can have what is on the screen in this way
-            Galeri.fails(SecurityException.class, "screen sharing", () -> m.createVirtualDisplay("all", 120, 80, 160, null, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR));
+            Gallery.fails(SecurityException.class, "screen sharing", () -> m.createVirtualDisplay("all", 120, 80, 160, null, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR));
         });
         s.test("no is an answer, too", () -> {
             BlockingQueue<Object> got = new LinkedBlockingQueue<>();
@@ -122,17 +138,17 @@ class Answers {
                 eq(uid ? p.hasSigningCertificate(android.os.Process.myUid(), x, t) : p.hasSigningCertificate(me, x, t), bad == 0);
             }
             eq(p.hasSigningCertificate("nobody.at.all", h, PackageManager.CERT_INPUT_SHA256), false); eq(p.getPackageInfo(new VersionedPackage(me, -1), 0).packageName, me);
-            eq(Arrays.toString(p.getPackageGids(me)), "[3003]"); Galeri.fails(PackageManager.NameNotFoundException.class, null, () -> p.getPackageGids("nobody.at.all"));
+            eq(Arrays.toString(p.getPackageGids(me)), "[3003]"); Gallery.fails(PackageManager.NameNotFoundException.class, null, () -> p.getPackageGids("nobody.at.all"));
             String net = "android.permission.INTERNET", none = "id.tinydroid.suite.NONE"; List<PackageInfo> l = p.getPackagesHoldingPermissions(new String[] { none, net }, 0); PackageInfo i = null; for (PackageInfo x : l) if (x.packageName.equals(me)) i = x;
             eq(Arrays.toString(i.requestedPermissions), "[" + net + "]"); eq(p.getPackagesHoldingPermissions(new String[] { none }, 0).stream().anyMatch(x -> x.packageName.equals(me)), false);
         });
         s.test("who ends another activity, and the page of an app", () -> {
-            Stays.me = null; s.runOnUiThread(() -> s.startActivityForResult(new Intent(s, Stays.class), 91)); Buku.until(s, () -> Stays.me != null && Stays.me.hasWindowFocus());
+            Stays.me = null; s.runOnUiThread(() -> s.startActivityForResult(new Intent(s, Stays.class), 91)); Phonebook.until(s, () -> Stays.me != null && Stays.me.hasWindowFocus());
             s.runOnUiThread(() -> s.finishActivity(90)); Thread.sleep(100); eq(Stays.me.isFinishing(), false);
-            s.runOnUiThread(() -> s.finishActivity(91)); Buku.until(s, () -> Stays.me.isDestroyed() && s.hasWindowFocus() && Touch.windows().size() == 1);
+            s.runOnUiThread(() -> s.finishActivity(91)); Phonebook.until(s, () -> Stays.me.isDestroyed() && s.hasWindowFocus() && Touch.windows().size() == 1);
             s.getSystemService(LauncherApps.class).startAppDetailsActivity(s.getComponentName(), android.os.Process.myUserHandle(), null, null);
-            Activity[] a = { null }; Buku.until(s, () -> { for (View v : Touch.windows()) { TextView t = v.hasWindowFocus() ? find(v, TextView.class) : null; for (Context c = t == null ? null : t.getContext(); c instanceof ContextWrapper; c = ((ContextWrapper) c).getBaseContext()) if (c instanceof Activity && c != s) a[0] = (Activity) c; } return a[0] != null; });
-            s.runOnUiThread(() -> a[0].finish()); Buku.until(s, () -> s.hasWindowFocus() && Touch.windows().size() == 1);
+            Activity[] a = { null }; Phonebook.until(s, () -> { for (View v : Touch.windows()) { TextView t = v.hasWindowFocus() ? find(v, TextView.class) : null; for (Context c = t == null ? null : t.getContext(); c instanceof ContextWrapper; c = ((ContextWrapper) c).getBaseContext()) if (c instanceof Activity && c != s) a[0] = (Activity) c; } return a[0] != null; });
+            s.runOnUiThread(() -> a[0].finish()); Phonebook.until(s, () -> s.hasWindowFocus() && Touch.windows().size() == 1);
         });
     }
 }

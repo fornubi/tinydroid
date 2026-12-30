@@ -1,3 +1,3 @@
-<?xml version="1.0" encoding="utf-8"?><resources><string name="x">x</string><string name="hint">What to look for</string>    <color name="uji_warna">#ff00aa00</color>
-    <style name="Kosong" parent="@android:style/Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@drawable/tanda_awal</item></style>
+<?xml version="1.0" encoding="utf-8"?><resources><string name="x">x</string><string name="hint">What to look for</string>    <color name="test_color">#ff00aa00</color>
+    <style name="Empty" parent="@android:style/Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@drawable/mark_start</item></style>
 </resources>

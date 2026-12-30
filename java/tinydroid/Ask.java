@@ -237,16 +237,16 @@ public final class Ask extends Activity {
     }
     /** May the app go on in the background? A phone answers with a yes at once if that was said before. */
     private void stay() {
-        if (Setelan.stays(Pm.get().app.packageName)) { setResult(RESULT_OK); finish(); return; }
-        Browse.show(box().setMessage(tr("Let {0} always run in the background?", label())).setPositiveButton(tr("Allow"), (x, w) -> { Setelan.stays(true); setResult(RESULT_OK); finish(); }).setNegativeButton(tr("Don't allow"), (x, w) -> finish()).setOnCancelListener(x -> finish()));
+        if (Prefs.stays(Pm.get().app.packageName)) { setResult(RESULT_OK); finish(); return; }
+        Browse.show(box().setMessage(tr("Let {0} always run in the background?", label())).setPositiveButton(tr("Allow"), (x, w) -> { Prefs.stays(true); setResult(RESULT_OK); finish(); }).setNegativeButton(tr("Don't allow"), (x, w) -> finish()).setOnCancelListener(x -> finish()));
     }
     /** What the app may, to change it: the page of the app in the settings */
     private void own() {
         ArrayList<Group> l = new ArrayList<>();
         for (Group g : GROUPS) if (g.wanted()) l.add(g);
         String[] n = new String[l.size() + 1]; boolean[] on = new boolean[n.length];
-        n[l.size()] = tr("Always run in the background"); on[l.size()] = Setelan.stays(Pm.get().app.packageName);
+        n[l.size()] = tr("Always run in the background"); on[l.size()] = Prefs.stays(Pm.get().app.packageName);
         for (int i = 0; i < l.size(); i++) { n[i] = l.get(i).label(); on[i] = l.get(i).allowed(); }
-        Browse.show(box().setTitle(label()).setMultiChoiceItems(n, on, (x, i, c) -> { if (i == l.size()) Setelan.stays(c); else if (c) l.get(i).allow(); else l.get(i).take(); }).setPositiveButton(tr("Done"), (x, w) -> finish()).setOnCancelListener(x -> finish()));
+        Browse.show(box().setTitle(label()).setMultiChoiceItems(n, on, (x, i, c) -> { if (i == l.size()) Prefs.stays(c); else if (c) l.get(i).allow(); else l.get(i).take(); }).setPositiveButton(tr("Done"), (x, w) -> finish()).setOnCancelListener(x -> finish()));
     }
 }

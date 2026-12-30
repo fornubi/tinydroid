@@ -1,6 +1,6 @@
 //! Functions of the native ABI that are written in Rust: the parts of libc
 //! where time goes, and the platform libraries that talk to system services.
-use super::blok;
+use super::blocks;
 use super::cpu::*;
 use super::elfw::{self, Sym};
 use super::proc::*;
@@ -284,7 +284,7 @@ const MAGIC: u64 = 0x6d75_6e67_696c_2121;
 /// More than that at once is a mistake of the app, and so is an alignment of more than that
 const HUGE: u64 = 1 << 38;
 const WIDE: u64 = 1 << 24;
-/// The 16 bytes before a block that comes from the allocator of the program (blok.rs has no place for it, or is not there). First its size (38 bits), how many times 16 bytes it lies behind the start of what was asked for (21 bits), and which
+/// The 16 bytes before a block that comes from the allocator of the program (blocks.rs has no place for it, or is not there). First its size (38 bits), how many times 16 bytes it lies behind the start of what was asked for (21 bits), and which
 /// power of two it is aligned to (5 bits): whoever gives it back has to say exactly what was taken. Then a mark that depends on the place.
 unsafe fn head(u: u64, n: u64, off: u64, al: u64) { let h = u as usize as *mut u64; *h.sub(2) = n | (off >> 4) << 38 | (al.trailing_zeros() as u64) << 59; *h.sub(1) = MAGIC ^ u; }
 /// Bytes of blocks that native code has: each hand counts for itself, and only the sum says something.
@@ -297,7 +297,7 @@ pub fn taken() -> u64 { TAKEN.iter().map(|t| t.0.load(std::sync::atomic::Orderin
 pub fn g_alloc(n: u64, al: u64) -> u64 {
     if n >= HUGE || al > WIDE { return 0; }
     if n >= ghost::BIG as u64 && al <= 4096 { let a = ghost::block(n as usize) as u64; if a != 0 { count(n as i64); #[cfg(feature = "trace")] holders::add(a, n); return a; } }
-    if blok::on() { let (a, k) = blok::alloc(n as usize, al as usize, false); if a != 0 { count(k as i64); #[cfg(feature = "trace")] holders::add(a as u64, n); return a as u64; } }
+    if blocks::on() { let (a, k) = blocks::alloc(n as usize, al as usize, false); if a != 0 { count(k as i64); #[cfg(feature = "trace")] holders::add(a as u64, n); return a as u64; } }
     let al = al.max(16);
     let total = n + al + 16;
     unsafe {
@@ -313,11 +313,11 @@ pub fn g_alloc(n: u64, al: u64) -> u64 {
 }
 /// What calloc gives is zero to the end of its block, 16 bytes at a time, as with the allocator of a phone: apps read a little further than they asked for (media_kit
 /// looks there for the end of a list).
-#[inline] fn clean(p: u64, n: u64) { if p != 0 { unsafe { std::ptr::write_bytes(p as usize as *mut u8, 0, if super::blok::strict::on() { n } else { n.max(1) + 15 & !15 } as usize); } } }
+#[inline] fn clean(p: u64, n: u64) { if p != 0 { unsafe { std::ptr::write_bytes(p as usize as *mut u8, 0, if super::blocks::strict::on() { n } else { n.max(1) + 15 & !15 } as usize); } } }
 /// Large zeroed blocks come straight from fresh pages, which stay untouched.
 pub fn g_alloc_zeroed(n: u64) -> u64 {
     if n >= ghost::BIG as u64 { return g_alloc(n, 16); }
-    if blok::on() { let (a, k) = blok::alloc(n as usize, 16, true); if a != 0 { count(k as i64); #[cfg(feature = "trace")] holders::add(a as u64, n); return a as u64; } }
+    if blocks::on() { let (a, k) = blocks::alloc(n as usize, 16, true); if a != 0 { count(k as i64); #[cfg(feature = "trace")] holders::add(a as u64, n); return a as u64; } }
     unsafe {
         let p = std::alloc::alloc_zeroed(std::alloc::Layout::from_size_align_unchecked((n + 32) as usize, 16)) as u64;
         if p == 0 { return 0; }
@@ -338,12 +338,12 @@ fn clear(vm: &mut Vm, d: u64, n: u64) -> u64 {
     d
 }
 /// Size of a block, how far it lies behind its start, and its alignment
-fn g_size(u: u64) -> Option<(u64, u64, u64)> { if blok::inside(u as usize) { return blok::size(u as usize).map(|n| (n as u64, 0, 0)); } if ghost::inside(u as usize) { return ghost::size(u as usize).map(|n| (n as u64, 0, 0)); } unsafe { let h = u as usize as *const u64; if *h.sub(1) != MAGIC ^ u { return None; } let v = *h.sub(2); Some((v & HUGE - 1, (v >> 38 & 0x1f_ffff) << 4, 1 << (v >> 59))) } }
+fn g_size(u: u64) -> Option<(u64, u64, u64)> { if blocks::inside(u as usize) { return blocks::size(u as usize).map(|n| (n as u64, 0, 0)); } if ghost::inside(u as usize) { return ghost::size(u as usize).map(|n| (n as u64, 0, 0)); } unsafe { let h = u as usize as *const u64; if *h.sub(1) != MAGIC ^ u { return None; } let v = *h.sub(2); Some((v & HUGE - 1, (v >> 38 & 0x1f_ffff) << 4, 1 << (v >> 59))) } }
 pub fn g_free(u: u64) {
     if u == 0 { return; }
     #[cfg(feature = "trace")]
     holders::del(u);
-    if blok::inside(u as usize) { if let Some(n) = blok::free(u as usize) { count(-(n as i64)); } return; }
+    if blocks::inside(u as usize) { if let Some(n) = blocks::free(u as usize) { count(-(n as i64)); } return; }
     if ghost::inside(u as usize) { if let Some(n) = ghost::size(u as usize) { count(-(n as i64)); } }
     if ghost::give(u as usize) { return; }
     if let Some((n, off, al)) = g_size(u) { count(-(n as i64)); unsafe { *(u as usize as *mut u64).sub(1) = 0; std::alloc::dealloc((u - off) as usize as *mut u8, std::alloc::Layout::from_size_align_unchecked((n + al + 16) as usize, 16)); } }
@@ -482,7 +482,7 @@ fn ok(p: u64) -> bool { p >= 4096 && p >> 47 == 0 }
 fn time(c: &mut Cpu, n: u64) { c.left = c.left.saturating_sub((n.min(1 << 22) >> 2) as i32); }
 fn copy(c: &mut Cpu) -> Option<u64> { let (d, s, n) = (c.x[0], c.x[1], c.x[2]); if n == 0 { return Some(d); } if !ok(d) || !ok(s) || n >= 256 && (ghost::inside(d as usize) || ghost::inside(s as usize)) { return None; } time(c, n); unsafe { std::ptr::copy(s as usize as *const u8, d as usize as *mut u8, n as usize); } Some(d) }
 /// realloc
-fn re(p: u64, n: u64) -> u64 { if p == 0 { return g_alloc(n, 16); } if n == 0 { g_free(p); return 0; } if blok::inside(p as usize) && n < HUGE { if let Some((o, k)) = blok::resize(p as usize, n as usize) { count(k as i64 - o as i64); return p; } } let o = g_size(p).map_or(0, |s| s.0); if n <= o && n * 2 > o { return p; } let q = g_alloc(n, 16); if q != 0 { let k = if o == 0 { 0 } else { o.min(n) }; unsafe { std::ptr::copy_nonoverlapping(p as usize as *const u8, q as usize as *mut u8, k as usize); } g_free(p); } q }
+fn re(p: u64, n: u64) -> u64 { if p == 0 { return g_alloc(n, 16); } if n == 0 { g_free(p); return 0; } if blocks::inside(p as usize) && n < HUGE { if let Some((o, k)) = blocks::resize(p as usize, n as usize) { count(k as i64 - o as i64); return p; } } let o = g_size(p).map_or(0, |s| s.0); if n <= o && n * 2 > o { return p; } let q = g_alloc(n, 16); if q != 0 { let k = if o == 0 { 0 } else { o.min(n) }; unsafe { std::ptr::copy_nonoverlapping(p as usize as *const u8, q as usize as *mut u8, k as usize); } g_free(p); } q }
 fn word(p: u64) -> u64 { unsafe { (p as usize as *const u64).read_unaligned() } }
 /// The first place, from 0, where s and t differ or both end; at most n
 fn part(s: u64, t: u64, n: u64) -> u64 {

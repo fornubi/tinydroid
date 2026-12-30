@@ -45,7 +45,7 @@ public abstract class Accounts extends IAccountManager.Stub {
     /** On a thread of its own, so that nobody of the app's is on the stack. Null if that did not work */
     private static <T> T alone(Callable<T> c) {
         FutureTask<T> t = new FutureTask<>(c);
-        new Thread(t, "akun").start();
+        new Thread(t, "account").start();
         // whoever is interrupted waits all the same: what he asked for goes on, and he would take "nothing" for the answer
         boolean hit = false;
         try { while (true) try { return t.get(); } catch (InterruptedException e) { hit = true; } catch (ExecutionException e) { Log.w("tinydroid", "accounts: " + e.getCause().getClass().getSimpleName()); return null; } } finally { if (hit) Thread.currentThread().interrupt(); }
@@ -261,7 +261,7 @@ public abstract class Accounts extends IAccountManager.Stub {
             if (asked) return;
             asked = true;
             // the service answers only the system
-            new Thread(() -> { Sys.caller(1000); try { ask.to(IAccountAuthenticator.Stub.asInterface(b), back); } catch (RemoteException e) { bad(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, "remote exception"); } finally { Sys.caller(0); } }, "Binder:akun").start();
+            new Thread(() -> { Sys.caller(1000); try { ask.to(IAccountAuthenticator.Stub.asInterface(b), back); } catch (RemoteException e) { bad(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, "remote exception"); } finally { Sys.caller(0); } }, "Binder:account").start();
         }
     }
     private static Bundle caller(Bundle o) { Bundle b = o == null ? new Bundle() : o; b.putInt(AccountManager.KEY_CALLER_UID, Pm.UID); b.putInt(AccountManager.KEY_CALLER_PID, android.os.Process.myPid()); return b; }

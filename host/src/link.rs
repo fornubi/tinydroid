@@ -78,10 +78,10 @@ fn back(data: &str) -> Vec<String> {
 }
 /// Once in every turn of the device: does an app open a page, has an answer come, has it taken too long?
 pub fn turn(m: &mut Machine, data: &str) {
-    if m.vm.ext.fw.cmds.iter().any(|c| c.starts_with("kembali ")) {
-        let (a, b): (Vec<String>, Vec<String>) = std::mem::take(&mut m.vm.ext.fw.cmds).into_iter().partition(|c| c.starts_with("kembali "));
+    if m.vm.ext.fw.cmds.iter().any(|c| c.starts_with("return ")) {
+        let (a, b): (Vec<String>, Vec<String>) = std::mem::take(&mut m.vm.ext.fw.cmds).into_iter().partition(|c| c.starts_with("return "));
         m.vm.ext.fw.cmds = b;
-        for c in a { expect(data, &c["kembali ".len()..]); }
+        for c in a { expect(data, &c["return ".len()..]); }
     }
     let t = UNTIL.load(Ordering::Relaxed);
     if t == 0 { return; }
